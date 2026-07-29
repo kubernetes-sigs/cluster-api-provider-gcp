@@ -67,7 +67,9 @@ func TestClusterScope_HealthCheckSpec(t *testing.T) {
 				},
 			}
 			g := NewWithT(t)
-			g.Expect(s.HealthCheckSpec("my-lb").HttpsHealthCheck.Port).To(Equal(tt.wantedPort))
+			healthCheck, err := s.HealthCheckSpec("my-lb")
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(healthCheck.HttpsHealthCheck.Port).To(Equal(tt.wantedPort))
 		})
 	}
 }

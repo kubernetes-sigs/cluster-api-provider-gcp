@@ -19,6 +19,7 @@ package loadbalancers
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/GoogleCloudPlatform/k8s-cloud-provider/pkg/cloud"
@@ -30,6 +31,7 @@ import (
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/utils/ptr"
 	infrav1 "sigs.k8s.io/cluster-api-provider-gcp/api/v1beta1"
+	"sigs.k8s.io/cluster-api-provider-gcp/cloud/gcperrors"
 	"sigs.k8s.io/cluster-api-provider-gcp/cloud/scope"
 	clusterv1beta1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
@@ -236,6 +238,112 @@ func TestService_createOrGetHealthCheck(t *testing.T) {
 				UnhealthyThreshold: 6,
 			},
 		},
+		{
+			name: "health check with custom config for external load balancer",
+			scope: func(s *scope.ClusterScope) Scope {
+				s.GCPCluster.Spec.LoadBalancer.HealthCheck = &infrav1.LoadBalancerHealthCheck{
+					CheckIntervalSec:   2,
+					TimeoutSec:         2,
+					HealthyThreshold:   3,
+					UnhealthyThreshold: 3,
+				}
+				return s
+			},
+			lbName: infrav1.APIServerRoleTagValue,
+			mockHealthChecks: &cloud.MockHealthChecks{
+				ProjectRouter: &cloud.SingleProjectRouter{ID: "proj-id"},
+				Objects:       map[meta.Key]*cloud.MockHealthChecksObj{},
+			},
+			want: &compute.HealthCheck{
+				CheckIntervalSec:   2,
+				HealthyThreshold:   3,
+				HttpsHealthCheck:   &compute.HTTPSHealthCheck{Port: 6443, PortSpecification: "USE_FIXED_PORT", RequestPath: "/readyz"},
+				Name:               "my-cluster-apiserver",
+				SelfLink:           "https://www.googleapis.com/compute/v1/projects/proj-id/global/healthChecks/my-cluster-apiserver",
+				TimeoutSec:         2,
+				Type:               "HTTPS",
+				UnhealthyThreshold: 3,
+			},
+		},
+		{
+			name: "health check uses custom loadBalancerBackendPort",
+			scope: func(s *scope.ClusterScope) Scope {
+				s.GCPCluster.Spec.Network.LoadBalancerBackendPort = ptr.To[int32](443)
+				return s
+			},
+			lbName: infrav1.APIServerRoleTagValue,
+			mockHealthChecks: &cloud.MockHealthChecks{
+				ProjectRouter: &cloud.SingleProjectRouter{ID: "proj-id"},
+				Objects:       map[meta.Key]*cloud.MockHealthChecksObj{},
+			},
+			want: &compute.HealthCheck{
+				CheckIntervalSec:   5,
+				HealthyThreshold:   1,
+				HttpsHealthCheck:   &compute.HTTPSHealthCheck{Port: 443, PortSpecification: "USE_FIXED_PORT", RequestPath: "/readyz"},
+				Name:               "my-cluster-apiserver",
+				SelfLink:           "https://www.googleapis.com/compute/v1/projects/proj-id/global/healthChecks/my-cluster-apiserver",
+				TimeoutSec:         5,
+				Type:               "HTTPS",
+				UnhealthyThreshold: 6,
+			},
+		},
+		{
+			name: "health check with TCP protocol for external load balancer",
+			scope: func(s *scope.ClusterScope) Scope {
+				s.GCPCluster.Spec.LoadBalancer.HealthCheck = &infrav1.LoadBalancerHealthCheck{
+					CheckIntervalSec:   5,
+					TimeoutSec:         5,
+					HealthyThreshold:   1,
+					UnhealthyThreshold: 6,
+					Protocol:           ptr.To(infrav1.HealthCheckProtocolTCP),
+				}
+				return s
+			},
+			lbName: infrav1.APIServerRoleTagValue,
+			mockHealthChecks: &cloud.MockHealthChecks{
+				ProjectRouter: &cloud.SingleProjectRouter{ID: "proj-id"},
+				Objects:       map[meta.Key]*cloud.MockHealthChecksObj{},
+			},
+			want: &compute.HealthCheck{
+				CheckIntervalSec:   5,
+				HealthyThreshold:   1,
+				TcpHealthCheck:     &compute.TCPHealthCheck{Port: 6443, PortSpecification: "USE_FIXED_PORT"},
+				Name:               "my-cluster-apiserver",
+				SelfLink:           "https://www.googleapis.com/compute/v1/projects/proj-id/global/healthChecks/my-cluster-apiserver",
+				TimeoutSec:         5,
+				Type:               "TCP",
+				UnhealthyThreshold: 6,
+			},
+		},
+		{
+			name: "health check with custom HTTPS request path for external load balancer",
+			scope: func(s *scope.ClusterScope) Scope {
+				s.GCPCluster.Spec.LoadBalancer.HealthCheck = &infrav1.LoadBalancerHealthCheck{
+					CheckIntervalSec:   5,
+					TimeoutSec:         5,
+					HealthyThreshold:   1,
+					UnhealthyThreshold: 6,
+					Protocol:           ptr.To(infrav1.HealthCheckProtocolHTTPS),
+					RequestPath:        ptr.To("/livez"),
+				}
+				return s
+			},
+			lbName: infrav1.APIServerRoleTagValue,
+			mockHealthChecks: &cloud.MockHealthChecks{
+				ProjectRouter: &cloud.SingleProjectRouter{ID: "proj-id"},
+				Objects:       map[meta.Key]*cloud.MockHealthChecksObj{},
+			},
+			want: &compute.HealthCheck{
+				CheckIntervalSec:   5,
+				HealthyThreshold:   1,
+				HttpsHealthCheck:   &compute.HTTPSHealthCheck{Port: 6443, PortSpecification: "USE_FIXED_PORT", RequestPath: "/livez"},
+				Name:               "my-cluster-apiserver",
+				SelfLink:           "https://www.googleapis.com/compute/v1/projects/proj-id/global/healthChecks/my-cluster-apiserver",
+				TimeoutSec:         5,
+				Type:               "HTTPS",
+				UnhealthyThreshold: 6,
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -292,6 +400,69 @@ func TestService_createOrGetRegionalHealthCheck(t *testing.T) {
 				UnhealthyThreshold: 6,
 			},
 		},
+		{
+			name: "regional health check with custom config for internal load balancer",
+			scope: func(s *scope.ClusterScope) Scope {
+				s.GCPCluster.Spec.LoadBalancer = infrav1.LoadBalancerSpec{
+					LoadBalancerType: &lbTypeInternal,
+					HealthCheck: &infrav1.LoadBalancerHealthCheck{
+						CheckIntervalSec:   2,
+						TimeoutSec:         2,
+						HealthyThreshold:   3,
+						UnhealthyThreshold: 3,
+					},
+				}
+				return s
+			},
+			lbName: infrav1.InternalRoleTagValue,
+			mockHealthChecks: &cloud.MockRegionHealthChecks{
+				ProjectRouter: &cloud.SingleProjectRouter{ID: "proj-id"},
+				Objects:       map[meta.Key]*cloud.MockRegionHealthChecksObj{},
+			},
+			want: &compute.HealthCheck{
+				CheckIntervalSec:   2,
+				HealthyThreshold:   3,
+				HttpsHealthCheck:   &compute.HTTPSHealthCheck{Port: 6443, PortSpecification: "USE_FIXED_PORT", RequestPath: "/readyz"},
+				Name:               "my-cluster-api-internal",
+				Region:             "us-central1",
+				SelfLink:           "https://www.googleapis.com/compute/v1/projects/proj-id/regions/us-central1/healthChecks/my-cluster-api-internal",
+				TimeoutSec:         2,
+				Type:               "HTTPS",
+				UnhealthyThreshold: 3,
+			},
+		},
+		{
+			name: "regional health check with TCP protocol for internal load balancer",
+			scope: func(s *scope.ClusterScope) Scope {
+				s.GCPCluster.Spec.LoadBalancer = infrav1.LoadBalancerSpec{
+					LoadBalancerType: &lbTypeInternal,
+					HealthCheck: &infrav1.LoadBalancerHealthCheck{
+						CheckIntervalSec:   5,
+						TimeoutSec:         5,
+						HealthyThreshold:   1,
+						UnhealthyThreshold: 6,
+						Protocol:           ptr.To(infrav1.HealthCheckProtocolTCP),
+					},
+				}
+				return s
+			},
+			lbName: infrav1.InternalRoleTagValue,
+			mockHealthChecks: &cloud.MockRegionHealthChecks{
+				ProjectRouter: &cloud.SingleProjectRouter{ID: "proj-id"},
+				Objects:       map[meta.Key]*cloud.MockRegionHealthChecksObj{},
+			},
+			want: &compute.HealthCheck{
+				CheckIntervalSec:   5,
+				HealthyThreshold:   1,
+				TcpHealthCheck:     &compute.TCPHealthCheck{Port: 6443, PortSpecification: "USE_FIXED_PORT"},
+				Name:               "my-cluster-api-internal",
+				Region:             "us-central1",
+				SelfLink:           "https://www.googleapis.com/compute/v1/projects/proj-id/regions/us-central1/healthChecks/my-cluster-api-internal",
+				TimeoutSec:         5,
+				Type:               "TCP",
+				UnhealthyThreshold: 6,
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -309,6 +480,87 @@ func TestService_createOrGetRegionalHealthCheck(t *testing.T) {
 			}
 			if d := cmp.Diff(tt.want, got); d != "" {
 				t.Errorf("Service s.createOrRegionalGetHealthCheck() mismatch (-want +got):\n%s", d)
+			}
+		})
+	}
+}
+
+func TestService_healthCheckUnsupportedProtocol(t *testing.T) {
+	tests := []struct {
+		name         string
+		lbName       string
+		key          *meta.Key
+		healthChecks healthchecksInterface
+		create       func(*Service, context.Context, string) (*compute.HealthCheck, error)
+		delete       func(*Service, context.Context, string) error
+	}{
+		{
+			name:   "global",
+			lbName: infrav1.APIServerRoleTagValue,
+			key:    meta.GlobalKey("my-cluster-apiserver"),
+			healthChecks: &cloud.MockHealthChecks{
+				ProjectRouter: &cloud.SingleProjectRouter{ID: "proj-id"},
+				Objects:       map[meta.Key]*cloud.MockHealthChecksObj{},
+			},
+			create: (*Service).createOrGetHealthCheck,
+			delete: (*Service).deleteHealthCheck,
+		},
+		{
+			name:   "regional",
+			lbName: infrav1.InternalRoleTagValue,
+			key:    meta.RegionalKey("my-cluster-api-internal", "us-central1"),
+			healthChecks: &cloud.MockRegionHealthChecks{
+				ProjectRouter: &cloud.SingleProjectRouter{ID: "proj-id"},
+				Objects:       map[meta.Key]*cloud.MockRegionHealthChecksObj{},
+			},
+			create: (*Service).createOrGetRegionalHealthCheck,
+			delete: (*Service).deleteRegionalHealthCheck,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			clusterScope, err := getBaseClusterScope()
+			if err != nil {
+				t.Fatal(err)
+			}
+			clusterScope.GCPCluster.Spec.LoadBalancer.HealthCheck = &infrav1.LoadBalancerHealthCheck{
+				Protocol:           ptr.To(infrav1.HealthCheckProtocol("HTTP")),
+				CheckIntervalSec:   5,
+				TimeoutSec:         5,
+				HealthyThreshold:   1,
+				UnhealthyThreshold: 6,
+			}
+
+			// Nil clients ensure invalid configuration fails before any GCP request.
+			s := &Service{scope: clusterScope}
+			got, err := tt.create(s, ctx, tt.lbName)
+			if err == nil || !strings.Contains(err.Error(), `unsupported health check protocol "HTTP"`) {
+				t.Fatalf("expected unsupported protocol error, got %v", err)
+			}
+			if got != nil {
+				t.Fatalf("expected no health check for an unsupported protocol, got %+v", got)
+			}
+
+			// An existing resource must still be deletable with invalid configuration.
+			existing := &compute.HealthCheck{
+				Name:             tt.key.Name,
+				Type:             "HTTPS",
+				HttpsHealthCheck: &compute.HTTPSHealthCheck{Port: 6443},
+			}
+			if err := tt.healthChecks.Insert(ctx, tt.key, existing); err != nil {
+				t.Fatal(err)
+			}
+			s.healthchecks = tt.healthChecks
+			s.regionalhealthchecks = tt.healthChecks
+			if err := tt.delete(s, ctx, tt.lbName); err != nil {
+				t.Fatalf("deleting health check with unsupported protocol: %v", err)
+			}
+			if _, err := tt.healthChecks.Get(ctx, tt.key); !gcperrors.IsNotFound(err) {
+				t.Fatalf("expected deleted health check to be absent, got error %v", err)
+			}
+			if err := tt.delete(s, ctx, tt.lbName); err != nil {
+				t.Fatalf("repeating deletion of absent health check: %v", err)
 			}
 		})
 	}
