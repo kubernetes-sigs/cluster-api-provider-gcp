@@ -44,6 +44,8 @@ const (
 	defaultNetworkName = "default"
 	// defaultHealthCheckPort is the default port assigned by GCP for cluster health checks
 	defaultHealthCheckPort = 6443
+	// defaultHealthCheckRequestPath is the default request path probed by HTTPS health checks.
+	defaultHealthCheckRequestPath = "/readyz"
 )
 
 // ClusterScopeParams defines the input parameters used to create a new Scope.
@@ -362,19 +364,44 @@ func (s *ClusterScope) ForwardingRuleSpec(lbname string) *compute.ForwardingRule
 
 // HealthCheckSpec returns google compute health-check spec.
 func (s *ClusterScope) HealthCheckSpec(lbname string) *compute.HealthCheck {
-	return &compute.HealthCheck{
-		Name: fmt.Sprintf("%s-%s", s.Name(), lbname),
-		Type: "HTTPS",
-		HttpsHealthCheck: &compute.HTTPSHealthCheck{
+	checkInterval, timeout, healthy, unhealthy := int64(5), int64(5), int64(1), int64(6)
+	protocol := infrav1.HealthCheckProtocolHTTPS
+	requestPath := defaultHealthCheckRequestPath
+	if hc := s.GCPCluster.Spec.LoadBalancer.HealthCheck; hc != nil {
+		checkInterval = hc.CheckIntervalSec
+		timeout = hc.TimeoutSec
+		healthy = hc.HealthyThreshold
+		unhealthy = hc.UnhealthyThreshold
+		protocol = ptr.Deref(hc.Protocol, infrav1.HealthCheckProtocolHTTPS)
+		requestPath = ptr.Deref(hc.RequestPath, defaultHealthCheckRequestPath)
+	}
+
+	healthCheck := &compute.HealthCheck{
+		Name:               fmt.Sprintf("%s-%s", s.Name(), lbname),
+		Type:               string(protocol),
+		CheckIntervalSec:   checkInterval,
+		TimeoutSec:         timeout,
+		HealthyThreshold:   healthy,
+		UnhealthyThreshold: unhealthy,
+	}
+
+	switch protocol {
+	case infrav1.HealthCheckProtocolTCP:
+		healthCheck.TcpHealthCheck = &compute.TCPHealthCheck{
 			Port:              s.resolvePortNumber(),
 			PortSpecification: "USE_FIXED_PORT",
-			RequestPath:       "/readyz",
-		},
-		CheckIntervalSec:   5,
-		TimeoutSec:         5,
-		HealthyThreshold:   1,
-		UnhealthyThreshold: 6,
+		}
+	case infrav1.HealthCheckProtocolHTTPS:
+		fallthrough
+	default:
+		healthCheck.HttpsHealthCheck = &compute.HTTPSHealthCheck{
+			Port:              s.resolvePortNumber(),
+			PortSpecification: "USE_FIXED_PORT",
+			RequestPath:       requestPath,
+		}
 	}
+
+	return healthCheck
 }
 
 // InstanceGroupSpec returns google compute instance-group spec.
