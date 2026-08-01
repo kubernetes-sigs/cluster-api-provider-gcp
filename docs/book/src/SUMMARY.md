@@ -28,6 +28,7 @@
     - [Alias IP Ranges](./topics/alias-ip-ranges.md)
     - [Autoscaling](./topics/autoscaling.md)
     - [Firewall Rules](./topics/firewall-rules.md)
+    - [Fleet Registration](./topics/fleet-registration.md)
     - [Gateway API](./topics/gateway-api.md)
     - [GPUs](./topics/gpus.md)
     - [Load Balancer Health Checks](./topics/load-balancer-health-checks.md)
