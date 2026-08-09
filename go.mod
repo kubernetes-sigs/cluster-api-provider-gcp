@@ -7,6 +7,7 @@ toolchain go1.26.12
 require (
 	cloud.google.com/go/compute v1.77.0
 	cloud.google.com/go/container v1.57.0
+	cloud.google.com/go/gkehub v0.22.0
 	cloud.google.com/go/resourcemanager v1.19.0
 	github.com/GoogleCloudPlatform/k8s-cloud-provider v1.35.1-0.20261215165917-2054343ba326
 	github.com/go-logr/logr v1.4.4
