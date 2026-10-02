@@ -8,6 +8,7 @@ require (
 	cloud.google.com/go/compute v1.77.0
 	cloud.google.com/go/container v1.57.0
 	cloud.google.com/go/resourcemanager v1.19.0
+	cloud.google.com/go/serviceusage v1.16.0
 	github.com/GoogleCloudPlatform/k8s-cloud-provider v1.35.1-0.20261215165917-2054343ba326
 	github.com/go-logr/logr v1.4.4
 	github.com/google/go-cmp v0.7.0
