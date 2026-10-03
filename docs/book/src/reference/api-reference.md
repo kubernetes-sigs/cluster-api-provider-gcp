@@ -448,6 +448,7 @@ ConfidentialComputePolicy represents the confidential compute configuration for 
 _Appears in:_
 - [GCPMachinePoolSpec](#gcpmachinepoolspec)
 - [GCPMachineSpec](#gcpmachinespec)
+- [NodeSecurityConfig](#nodesecurityconfig)
 
 | Field | Description |
 | --- | --- |
@@ -1217,6 +1218,7 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `enableVerticalPodAutoscaling` _boolean_ | EnableVerticalPodAutoscaling indicates whether to enable Vertical Pod Autoscaling for this<br />GKE cluster. |  | Optional: \{\} <br /> |
 
 
 #### GCPManagedControlPlaneSpec
@@ -1248,6 +1250,7 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `enableVerticalPodAutoscaling` _boolean_ | EnableVerticalPodAutoscaling indicates whether to enable Vertical Pod Autoscaling for this<br />GKE cluster. |  | Optional: \{\} <br /> |
 | `description` _string_ | Description describe the cluster. |  | Optional: \{\} <br /> |
 | `controlPlaneVersion` _string_ | ControlPlaneVersion represents the control plane version of the GKE cluster.<br />If not specified, the default version currently supported by GKE will be<br />used.<br />Deprecated: This field will soon be removed and you are expected to use Version instead. |  | Optional: \{\} <br /> |
 | `version` _string_ | Version represents the control plane version of the GKE cluster.<br />If not specified, the default version currently supported by GKE will be<br />used. |  | Optional: \{\} <br /> |
@@ -1354,6 +1357,7 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `enableVerticalPodAutoscaling` _boolean_ | EnableVerticalPodAutoscaling indicates whether to enable Vertical Pod Autoscaling for this<br />GKE cluster. |  | Optional: \{\} <br /> |
 
 
 #### GCPManagedControlPlaneTemplateSpec
@@ -2214,6 +2218,7 @@ _Appears in:_
 | `enableSecureBoot` _boolean_ | EnableSecureBoot defines whether the instance has Secure<br />Boot enabled. |  | Optional: \{\} <br /> |
 | `enableIntegrityMonitoring` _boolean_ | EnableIntegrityMonitoring defines whether the instance has<br />integrity monitoring enabled. |  | Optional: \{\} <br /> |
 | `workloadMetadataMode` _[WorkloadMetadataMode](#workloadmetadatamode)_ | WorkloadMetadataMode sets the mode for how to expose metadata to workloads running on the node pool.<br />Valid values are GKE_METADATA and GCE_METADATA. Unset here means unmanaged. See documentation for<br />more details. |  | Enum: [GKE_METADATA GCE_METADATA] <br />Optional: \{\} <br /> |
+| `confidentialCompute` _[ConfidentialComputePolicy](#confidentialcomputepolicy)_ | ConfidentialCompute defines whether the nodes should have confidential compute enabled,<br />and the confidential computing technology of choice. This field is immutable. |  | Optional: \{\} <br /> |
 
 
 #### ObjectReference
