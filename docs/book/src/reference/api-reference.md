@@ -195,6 +195,41 @@ _Appears in:_
 | `type` _string_ | Type is the full or partial URL of the accelerator type resource to<br />attach to this instance. For example:<br />projects/my-project/zones/us-central1-c/acceleratorTypes/nvidia-tesla-p100<br />If you are creating an instance template, specify only the accelerator name.<br />See GPUs on Compute Engine for a full list of accelerator types. |  |  |
 
 
+#### AddonSettings
+
+
+
+AddonSettings is one add-on's configuration.
+
+
+
+_Appears in:_
+- [AddonsConfig](#addonsconfig)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `enabled` _boolean_ | Enabled turns the add-on on or off. |  |  |
+| `options` _object (keys:string, values:boolean)_ | Options are the settings an add-on exposes beyond being switched on — the Ray operator's log and<br />metric collection, for instance. Most add-ons have none. An add-on's options are documented<br />alongside the add-on itself, and an option that doesn't belong to the add-on it is set on, or that<br />is set while the add-on is disabled, is rejected by the validating webhook. |  | Optional: \{\} <br /> |
+
+
+#### AddonsConfig
+
+_Underlying type:_ _[map[string]AddonSettings](#map[string]addonsettings)_
+
+AddonsConfig maps GKE add-on names to their configuration. Leaving an add-on out of the map leaves
+GKE's own default for it in place, rather than CAPG imposing one. The recognized keys, what each add-on
+does, and what GKE requires before each can be enabled are all described by the addons subpackage; an
+unrecognized key is rejected by the validating webhook.
+
+
+
+_Appears in:_
+- [GCPManagedControlPlaneClassSpec](#gcpmanagedcontrolplaneclassspec)
+- [GCPManagedControlPlaneSpec](#gcpmanagedcontrolplanespec)
+- [GCPManagedControlPlaneTemplateResourceSpec](#gcpmanagedcontrolplanetemplateresourcespec)
+
+
+
 #### AliasIPRange
 
 
@@ -1217,6 +1252,7 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `addonsConfig` _[AddonsConfig](#addonsconfig)_ | AddonsConfig configures GKE's add-ons, keyed by add-on name — see AddonsConfig's own doc for what<br />each entry holds, and the addons subpackage for the add-ons recognized, their options, and what<br />GKE requires before each can be enabled. Any add-on left out of the map keeps GKE's own default<br />in place. Cannot be set when enableAutopilot = true, since Autopilot clusters manage add-ons<br />themselves. |  | Optional: \{\} <br /> |
 
 
 #### GCPManagedControlPlaneSpec
@@ -1248,6 +1284,7 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `addonsConfig` _[AddonsConfig](#addonsconfig)_ | AddonsConfig configures GKE's add-ons, keyed by add-on name — see AddonsConfig's own doc for what<br />each entry holds, and the addons subpackage for the add-ons recognized, their options, and what<br />GKE requires before each can be enabled. Any add-on left out of the map keeps GKE's own default<br />in place. Cannot be set when enableAutopilot = true, since Autopilot clusters manage add-ons<br />themselves. |  | Optional: \{\} <br /> |
 | `description` _string_ | Description describe the cluster. |  | Optional: \{\} <br /> |
 | `controlPlaneVersion` _string_ | ControlPlaneVersion represents the control plane version of the GKE cluster.<br />If not specified, the default version currently supported by GKE will be<br />used.<br />Deprecated: This field will soon be removed and you are expected to use Version instead. |  | Optional: \{\} <br /> |
 | `version` _string_ | Version represents the control plane version of the GKE cluster.<br />If not specified, the default version currently supported by GKE will be<br />used. |  | Optional: \{\} <br /> |
@@ -1354,6 +1391,7 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `addonsConfig` _[AddonsConfig](#addonsconfig)_ | AddonsConfig configures GKE's add-ons, keyed by add-on name — see AddonsConfig's own doc for what<br />each entry holds, and the addons subpackage for the add-ons recognized, their options, and what<br />GKE requires before each can be enabled. Any add-on left out of the map keeps GKE's own default<br />in place. Cannot be set when enableAutopilot = true, since Autopilot clusters manage add-ons<br />themselves. |  | Optional: \{\} <br /> |
 
 
 #### GCPManagedControlPlaneTemplateSpec
@@ -2562,6 +2600,7 @@ _Appears in:_
 | `container` _string_ | ContainerServiceEndpoint is the custom endpoint url for the Container Service |  | Format: uri <br />Pattern: `^https://` <br />Type: string <br />Optional: \{\} <br /> |
 | `iam` _string_ | IAMServiceEndpoint is the custom endpoint url for the IAM Service |  | Format: uri <br />Pattern: `^https://` <br />Type: string <br />Optional: \{\} <br /> |
 | `resourceManager` _string_ | ResourceManagerServiceEndpoint is the custom endpoint url for the Resource Manager Service |  | Format: uri <br />Pattern: `^https://` <br />Type: string <br />Optional: \{\} <br /> |
+| `serviceUsage` _string_ | ServiceUsageServiceEndpoint is the custom endpoint url for the Service Usage Service |  | Format: uri <br />Pattern: `^https://` <br />Type: string <br />Optional: \{\} <br /> |
 
 
 #### StandardRolloutPolicy
