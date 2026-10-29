@@ -497,6 +497,22 @@ _Appears in:_
 | `clusterDNSDomain` _string_ | ClusterDNSDomain is the suffix used for all GKE cluster service records. |  | Optional: \{\} <br /> |
 
 
+#### DailyMaintenanceWindow
+
+
+
+DailyMaintenanceWindow represents a time window specified for daily maintenance operations.
+
+
+
+_Appears in:_
+- [MaintenancePolicy](#maintenancepolicy)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `startTime` _string_ | StartTime represents the wall-clock time within the maintenance window to start the<br />maintenance operations, in "HH:MM" format, where HH : [00-23] and MM : [00-59] GMT.<br />This is a time-of-day value, not a full date-time, so it is not expressed as a<br />richer time type. |  |  |
+
+
 #### DatapathProvider
 
 _Underlying type:_ _string_
@@ -537,6 +553,41 @@ _Appears in:_
 | `pd-ssd` | SSD disk type.<br /> |
 | `pd-balanced` | Balanced disk type.<br /> |
 | `hyperdisk-balanced` | HyperdiskBalanced disk type<br /> |
+
+
+#### DisruptionBudget
+
+
+
+DisruptionBudget represents the upgrade disruption budget for the GKE cluster control plane: the minimum
+time GKE must wait between automatic control plane version upgrades.
+
+
+
+_Appears in:_
+- [MaintenancePolicy](#maintenancepolicy)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `minorVersionDisruptionInterval` _[Duration](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#duration-v1-meta)_ | MinorVersionDisruptionInterval represents the minimum duration between two minor version<br />upgrades of the control plane. |  | Optional: \{\} <br /> |
+| `patchVersionDisruptionInterval` _[Duration](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#duration-v1-meta)_ | PatchVersionDisruptionInterval represents the minimum duration between two patch version<br />upgrades of the control plane. |  | Optional: \{\} <br /> |
+
+
+#### EndTimeBehavior
+
+_Underlying type:_ _string_
+
+EndTimeBehavior represents an event on which to mark the end time rather than a specific time
+
+_Validation:_
+- Enum: [until-end-of-support]
+
+_Appears in:_
+- [TimeWindow](#timewindow)
+
+| Field | Description |
+| --- | --- |
+| `until-end-of-support` | UntilEndOfSupport means track the end of support date for the cluster's minor version<br /> |
 
 
 
@@ -1217,6 +1268,7 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `maintenancePolicy` _[MaintenancePolicy](#maintenancepolicy)_ | MaintenancePolicy represents configuration options for the GKE cluster maintenance policy. |  | Optional: \{\} <br /> |
 
 
 #### GCPManagedControlPlaneSpec
@@ -1248,6 +1300,7 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `maintenancePolicy` _[MaintenancePolicy](#maintenancepolicy)_ | MaintenancePolicy represents configuration options for the GKE cluster maintenance policy. |  | Optional: \{\} <br /> |
 | `description` _string_ | Description describe the cluster. |  | Optional: \{\} <br /> |
 | `controlPlaneVersion` _string_ | ControlPlaneVersion represents the control plane version of the GKE cluster.<br />If not specified, the default version currently supported by GKE will be<br />used.<br />Deprecated: This field will soon be removed and you are expected to use Version instead. |  | Optional: \{\} <br /> |
 | `version` _string_ | Version represents the control plane version of the GKE cluster.<br />If not specified, the default version currently supported by GKE will be<br />used. |  | Optional: \{\} <br /> |
@@ -1354,6 +1407,7 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `maintenancePolicy` _[MaintenancePolicy](#maintenancepolicy)_ | MaintenancePolicy represents configuration options for the GKE cluster maintenance policy. |  | Optional: \{\} <br /> |
 
 
 #### GCPManagedControlPlaneTemplateSpec
@@ -1887,6 +1941,46 @@ _Appears in:_
 
 
 
+#### MaintenanceExclusionOption
+
+_Underlying type:_ _string_
+
+MaintenanceExclusionOption represents the maintenance exclusion options for a TimeWindow.
+
+_Validation:_
+- Enum: [no-upgrades no-minor-upgrades no-minor-or-node-upgrades]
+
+_Appears in:_
+- [TimeWindow](#timewindow)
+
+| Field | Description |
+| --- | --- |
+| `no-upgrades` | NoUpgrades excludes all upgrades, including patch upgrades and minor upgrades across<br />control plane and nodes.<br /> |
+| `no-minor-upgrades` | NoMinorUpgrades excludes all minor upgrades for the GKE cluster, only patches are allowed.<br /> |
+| `no-minor-or-node-upgrades` | NoMinorOrNodeUpgrades excludes all minor upgrades for the cluster, and also excludes<br />all node pool upgrades. Only control plane patches are allowed.<br /> |
+
+
+#### MaintenancePolicy
+
+
+
+MaintenancePolicy represents configuration options for the GKE cluster maintenance policy.
+
+
+
+_Appears in:_
+- [GCPManagedControlPlaneClassSpec](#gcpmanagedcontrolplaneclassspec)
+- [GCPManagedControlPlaneSpec](#gcpmanagedcontrolplanespec)
+- [GCPManagedControlPlaneTemplateResourceSpec](#gcpmanagedcontrolplanetemplateresourcespec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `dailyMaintenanceWindow` _[DailyMaintenanceWindow](#dailymaintenancewindow)_ | DailyMaintenanceWindow represents a daily maintenance time window for use with the GKE cluster.<br />Only one of DailyMaintenanceWindow and RecurringMaintenanceWindow can be set. |  | Optional: \{\} <br /> |
+| `recurringMaintenanceWindow` _[RecurringMaintenanceWindow](#recurringmaintenancewindow)_ | RecurringMaintenanceWindow represents a recurring maintenance time window for use with the GKE cluster.<br />Only one of DailyMaintenanceWindow and RecurringMaintenanceWindow can be set. |  | Optional: \{\} <br /> |
+| `maintenanceExclusions` _object (keys:string, values:[TimeWindow](#timewindow))_ | MaintenanceExclusions represents a map of maintenance exclusion names to a TimeWindow representing the exclusion period<br />(consists of a start time, end time, and exclusion scope). Non-emergency maintenance should not occur in these windows.<br />A maximum of 3 maintenance exclusions with "no-upgrades" is allowed. This limit is enforced by the<br />validating webhook rather than a CRD-level constraint, since it requires counting entries by their<br />(optional, defaulted) MaintenanceExclusionOption value. |  | MaxProperties: 20 <br />Optional: \{\} <br /> |
+| `disruptionBudget` _[DisruptionBudget](#disruptionbudget)_ | DisruptionBudget represents the upgrade disruption budget for the GKE cluster control plane. |  | Optional: \{\} <br /> |
+
+
 #### ManagedKey
 
 
@@ -2271,6 +2365,23 @@ _Appears in:_
 | --- | --- |
 | `Standard` | ProvisioningModelStandard specifies the VM type to NOT be Spot.<br /> |
 | `Spot` | ProvisioningModelSpot specifies the VM type to be Spot.<br /> |
+
+
+#### RecurringMaintenanceWindow
+
+
+
+RecurringMaintenanceWindow represents an arbitrary window of time that recurs.
+
+
+
+_Appears in:_
+- [MaintenancePolicy](#maintenancepolicy)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `window` _[TimeWindow](#timewindow)_ | Window represents the time window of first recurrence. |  | Optional: \{\} <br /> |
+| `recurrence` _string_ | Recurrence represents a RRULE (https://tools.ietf.org/html/rfc5545#section-3.8.5.3) for how<br />the given window recurs. They go on for the span of time between the start and end time.<br />For more detail see (https://pkg.go.dev/cloud.google.com/go/container/apiv1/containerpb#RecurringTimeWindow) |  |  |
 
 
 #### ReleaseChannel
@@ -2715,6 +2826,26 @@ _Appears in:_
 | `effect` _[TaintEffect](#tainteffect)_ | Effect specifies the effect for the taint. |  | Enum: [NoSchedule NoExecute PreferNoSchedule] <br /> |
 | `key` _string_ | Key is the key of the taint |  |  |
 | `value` _string_ | Value is the value of the taint |  |  |
+
+
+#### TimeWindow
+
+
+
+TimeWindow represents an arbitrary window of time.
+
+
+
+_Appears in:_
+- [MaintenancePolicy](#maintenancepolicy)
+- [RecurringMaintenanceWindow](#recurringmaintenancewindow)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `startTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#time-v1-meta)_ | StartTime represents the time that the window first starts. |  |  |
+| `endTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#time-v1-meta)_ | EndTime represents the time that the window ends. This is ignored if using tracking as GKE computes it. |  | Optional: \{\} <br /> |
+| `maintenanceExclusionOption` _[MaintenanceExclusionOption](#maintenanceexclusionoption)_ | MaintenanceExclusionOption represents the maintenance exclusion scope for which<br />upgrades are blocked by the exclusion. |  | Enum: [no-upgrades no-minor-upgrades no-minor-or-node-upgrades] <br />Optional: \{\} <br /> |
+| `endTimeBehavior` _[EndTimeBehavior](#endtimebehavior)_ | EndTimeBehavior represents an event on which to end a time window rather than a specific time |  | Enum: [until-end-of-support] <br />Optional: \{\} <br /> |
 
 
 #### VirtualizedTrustedPlatformModulePolicy
