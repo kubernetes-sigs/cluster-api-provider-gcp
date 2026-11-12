@@ -848,6 +848,10 @@ _Appears in:_
 | `confidentialCompute` _[ConfidentialComputePolicy](#confidentialcomputepolicy)_ | ConfidentialCompute Defines whether the instance should have confidential compute enabled or not, and the confidential computing technology of choice.<br />If Disabled, the machine will not be configured to be a confidential computing instance.<br />If Enabled, confidential computing will be configured and AMD Secure Encrypted Virtualization will be configured by default. That is subject to change over time. If using AMD Secure Encrypted Virtualization is vital, use AMDEncryptedVirtualization explicitly instead.<br />If AMDEncryptedVirtualization, it will configure AMD Secure Encrypted Virtualization (AMD SEV) as the confidential computing technology.<br />If AMDEncryptedVirtualizationNestedPaging, it will configure AMD Secure Encrypted Virtualization Secure Nested Paging (AMD SEV-SNP) as the confidential computing technology.<br />If IntelTrustedDomainExtensions, it will configure Intel TDX as the confidential computing technology.<br />If enabled (any value other than Disabled) OnHostMaintenance is required to be set to "Terminate".<br />If omitted, the platform chooses a default, which is subject to change over time, currently that default is false. |  | Enum: [Enabled Disabled AMDEncryptedVirtualization AMDEncryptedVirtualizationNestedPaging IntelTrustedDomainExtensions] <br />Optional: \{\} <br /> |
 | `rootDiskEncryptionKey` _[CustomerEncryptionKey](#customerencryptionkey)_ | RootDiskEncryptionKey defines the KMS key to be used to encrypt the root disk. |  | Optional: \{\} <br /> |
 | `guestAccelerators` _[Accelerator](#accelerator) array_ | GuestAccelerators is a list of the type and count of accelerator cards<br />attached to the instance. |  | Optional: \{\} <br /> |
+| `reservationAffinity` _[ReservationAffinity](#reservationaffinity)_ | ReservationAffinity indicates the reservation that this instance has affinity for. |  | Optional: \{\} <br /> |
+| `minCpuPlatform` _string_ | MinCPUPlatform indicates the minimum Compute Engine CPU platform name, e.g. "Intel Haswell". |  | Optional: \{\} <br /> |
+| `nicType` _[NICType](#nictype)_ | NICType indicates the type of the primary network interface. |  | Enum: [VIRTIO_NET GVNIC IDPF] <br />Optional: \{\} <br /> |
+| `resourcePolicies` _string array_ | ResourcePolicies are full or partial URLs of existing regional resource policies<br />to attach when creating the instance. For example:<br />projects/my-project/regions/us-central1/resourcePolicies/my-placement-policy.<br />Policies must be in the same region as the instances and the same project as the cluster.<br />CAPG does not create or delete these policies. |  | Optional: \{\} <br /> |
 
 
 #### GCPMachinePoolStatus
@@ -906,6 +910,9 @@ _Appears in:_
 | `confidentialCompute` _[ConfidentialComputePolicy](#confidentialcomputepolicy)_ | ConfidentialCompute Defines whether the instance should have confidential compute enabled or not, and the confidential computing technology of choice.<br />If Disabled, the machine will not be configured to be a confidential computing instance.<br />If Enabled, confidential computing will be configured and AMD Secure Encrypted Virtualization will be configured by default. That is subject to change over time. If using AMD Secure Encrypted Virtualization is vital, use AMDEncryptedVirtualization explicitly instead.<br />If AMDEncryptedVirtualization, it will configure AMD Secure Encrypted Virtualization (AMD SEV) as the confidential computing technology.<br />If AMDEncryptedVirtualizationNestedPaging, it will configure AMD Secure Encrypted Virtualization Secure Nested Paging (AMD SEV-SNP) as the confidential computing technology.<br />If IntelTrustedDomainExtensions, it will configure Intel TDX as the confidential computing technology.<br />If enabled (any value other than Disabled) OnHostMaintenance is required to be set to "Terminate".<br />If omitted, the platform chooses a default, which is subject to change over time, currently that default is false. |  | Enum: [Enabled Disabled AMDEncryptedVirtualization AMDEncryptedVirtualizationNestedPaging IntelTrustedDomainExtensions] <br />Optional: \{\} <br /> |
 | `rootDiskEncryptionKey` _[CustomerEncryptionKey](#customerencryptionkey)_ | RootDiskEncryptionKey defines the KMS key to be used to encrypt the root disk. |  | Optional: \{\} <br /> |
 | `guestAccelerators` _[Accelerator](#accelerator) array_ | GuestAccelerators is a list of the type and count of accelerator cards<br />attached to the instance. |  | Optional: \{\} <br /> |
+| `reservationAffinity` _[ReservationAffinity](#reservationaffinity)_ | ReservationAffinity indicates the reservation that this instance has affinity for.<br />Changing this field requires replacing the machine. |  | Optional: \{\} <br /> |
+| `minCpuPlatform` _string_ | MinCPUPlatform indicates the minimum Compute Engine CPU platform name, e.g. "Intel Haswell".<br />Changing this field requires replacing the machine. |  | Optional: \{\} <br /> |
+| `nicType` _[NICType](#nictype)_ | NICType indicates the type of the primary network interface. Changing this field requires replacing the machine. |  | Enum: [VIRTIO_NET GVNIC IDPF] <br />Optional: \{\} <br /> |
 
 
 #### GCPMachineStatus
@@ -2039,6 +2046,25 @@ _Appears in:_
 
 
 
+#### NICType
+
+_Underlying type:_ _string_
+
+NICType represents the kind of Network Interface for the GCP machine.
+
+
+
+_Appears in:_
+- [GCPMachinePoolSpec](#gcpmachinepoolspec)
+- [GCPMachineSpec](#gcpmachinespec)
+
+| Field | Description |
+| --- | --- |
+| `VIRTIO_NET` | NICTypeVirtioNet uses the legacy VirtIO-Net ethernet driver.<br /> |
+| `GVNIC` | NICTypeGVNIC uses the modern Google Virtual NIC driver<br /> |
+| `IDPF` | NICTypeIDPF uses the Infrastructure Data Plane Function driver<br /> |
+
+
 #### Network
 
 
@@ -2304,6 +2330,8 @@ ReservationAffinity encapsulates all the ways you can configure instances or nod
 
 
 _Appears in:_
+- [GCPMachinePoolSpec](#gcpmachinepoolspec)
+- [GCPMachineSpec](#gcpmachinespec)
 - [GCPManagedMachinePoolClassSpec](#gcpmanagedmachinepoolclassspec)
 - [GCPManagedMachinePoolSpec](#gcpmanagedmachinepoolspec)
 - [GCPManagedMachinePoolTemplateResourceSpec](#gcpmanagedmachinepooltemplateresourcespec)
