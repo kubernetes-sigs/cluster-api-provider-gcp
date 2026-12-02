@@ -30,6 +30,8 @@ import (
 	"google.golang.org/api/option"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/testing/protocmp"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/scheme"
@@ -126,6 +128,63 @@ func createProviderIDList(length int) []string {
 		providerIDList = append(providerIDList, fmt.Sprintf(prefixFormat, 'a'+rune(i-1), i))
 	}
 	return providerIDList
+}
+
+var applyToNodePool = map[protoreflect.Name]func(request *containerpb.UpdateNodePoolRequest, pool *containerpb.NodePool){
+	"upgrade_settings": func(r *containerpb.UpdateNodePoolRequest, p *containerpb.NodePool) {
+		p.UpgradeSettings = r.GetUpgradeSettings()
+	},
+	"node_version": func(r *containerpb.UpdateNodePoolRequest, p *containerpb.NodePool) {
+		p.Version = r.GetNodeVersion()
+	},
+	"labels": func(r *containerpb.UpdateNodePoolRequest, p *containerpb.NodePool) {
+		p.Config.Labels = r.GetLabels().GetLabels()
+	},
+	"taints": func(r *containerpb.UpdateNodePoolRequest, p *containerpb.NodePool) {
+		p.Config.Taints = r.GetTaints().GetTaints()
+	},
+	"taint_config": func(r *containerpb.UpdateNodePoolRequest, p *containerpb.NodePool) {
+		p.Config.TaintConfig = r.GetTaintConfig()
+	},
+	"image_type": func(r *containerpb.UpdateNodePoolRequest, p *containerpb.NodePool) {
+		p.Config.ImageType = r.GetImageType()
+	},
+	"machine_type": func(r *containerpb.UpdateNodePoolRequest, p *containerpb.NodePool) {
+		p.Config.MachineType = r.GetMachineType()
+	},
+	"locations": func(r *containerpb.UpdateNodePoolRequest, p *containerpb.NodePool) {
+		p.Locations = r.GetLocations()
+	},
+	"tags": func(r *containerpb.UpdateNodePoolRequest, p *containerpb.NodePool) {
+		p.Config.Tags = r.GetTags().GetTags()
+	},
+	"linux_node_config": func(r *containerpb.UpdateNodePoolRequest, p *containerpb.NodePool) {
+		p.Config.LinuxNodeConfig = r.GetLinuxNodeConfig()
+	},
+	"workload_metadata_config": func(r *containerpb.UpdateNodePoolRequest, p *containerpb.NodePool) {
+		p.Config.WorkloadMetadataConfig = r.GetWorkloadMetadataConfig()
+	},
+}
+
+func applyNodeUpdateReqToNodepool(t *testing.T, req *containerpb.UpdateNodePoolRequest, pool *containerpb.NodePool, existingTemplateLabels *map[string]string) {
+	req.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
+		if fd.Name() == "name" {
+			return true
+		}
+		if fd.Name() == "resource_labels" {
+			*existingTemplateLabels = req.GetResourceLabels().GetLabels()
+			return true
+		}
+		if applier, ok := applyToNodePool[fd.Name()]; ok {
+			if pool.GetConfig() == nil {
+				pool.Config = &containerpb.NodeConfig{}
+			}
+			applier(req, pool)
+		} else {
+			t.Fatalf("no applier for request field %q", fd.Name())
+		}
+		return true
+	})
 }
 
 func TestCheckDiffAndPrepareUpdateConfig(t *testing.T) {
@@ -510,6 +569,336 @@ func TestCheckDiffAndPrepareUpdateConfig(t *testing.T) {
 			if tt.validateUpdateFunc != nil {
 				tt.validateUpdateFunc(t, req)
 			}
+		})
+	}
+}
+
+func TestCheckDiffAndPrepareUpdateConfig_Sequence(t *testing.T) {
+	tests := []struct {
+		name                   string
+		machinePool            *infrav1exp.GCPManagedMachinePool
+		mp                     *clusterv1.MachinePool
+		location               location.ResolvedLocation
+		existingNodePool       *containerpb.NodePool
+		existingTemplateLabels map[string]string
+		wantSequence           []*containerpb.UpdateNodePoolRequest
+	}{
+		{
+			name: "locations is always alone",
+			machinePool: &infrav1exp.GCPManagedMachinePool{
+				Spec: infrav1exp.GCPManagedMachinePoolSpec{
+					GCPManagedMachinePoolClassSpec: infrav1exp.GCPManagedMachinePoolClassSpec{
+						NodeLocations: []string{"us-central1-a", "us-central1-b"},
+						KubernetesLabels: infrav1.Labels{
+							"foo": "bar",
+							"a":   "b",
+						},
+					},
+				},
+			},
+			mp:       defaultMachinePool(),
+			location: regionalLocation,
+			existingNodePool: &containerpb.NodePool{
+				Locations: []string{"us-central1-c", "us-central1-d"},
+				Config: &containerpb.NodeConfig{
+					Labels: map[string]string{
+						"foo": "bar",
+					},
+				},
+			},
+			wantSequence: []*containerpb.UpdateNodePoolRequest{
+				{
+					Labels: &containerpb.NodeLabels{Labels: map[string]string{
+						"a":   "b",
+						"foo": "bar",
+					}},
+				},
+				{
+					Locations: []string{"us-central1-a", "us-central1-b"},
+				},
+			},
+		},
+		{
+			name: "upgrade settings comes before machine type",
+			machinePool: &infrav1exp.GCPManagedMachinePool{
+				Spec: infrav1exp.GCPManagedMachinePoolSpec{
+					GCPManagedMachinePoolClassSpec: infrav1exp.GCPManagedMachinePoolClassSpec{
+						UpgradeSettings: &infrav1exp.NodePoolUpgradeSettings{
+							Strategy:       new("SURGE"),
+							MaxSurge:       new(int32(5)),
+							MaxUnavailable: new(int32(1)),
+						},
+						InstanceType: new("n2-standard-4"),
+					},
+				},
+			},
+			mp:       defaultMachinePool(),
+			location: regionalLocation,
+			existingNodePool: &containerpb.NodePool{
+				UpgradeSettings: &containerpb.NodePool_UpgradeSettings{
+					MaxSurge:       10,
+					MaxUnavailable: 1,
+					Strategy:       &surgeUpdateStrategy,
+				},
+				Config: &containerpb.NodeConfig{
+					MachineType: "n2-standard-8",
+				},
+			},
+			wantSequence: []*containerpb.UpdateNodePoolRequest{
+				{
+					UpgradeSettings: &containerpb.NodePool_UpgradeSettings{
+						MaxSurge:       5,
+						MaxUnavailable: 1,
+						Strategy:       &surgeUpdateStrategy,
+					},
+				},
+				{
+					MachineType: "n2-standard-4",
+				},
+			},
+		},
+		{
+			name: "everything is different",
+			machinePool: &infrav1exp.GCPManagedMachinePool{
+				Spec: infrav1exp.GCPManagedMachinePoolSpec{
+					GCPManagedMachinePoolClassSpec: infrav1exp.GCPManagedMachinePoolClassSpec{
+						UpgradeSettings: &infrav1exp.NodePoolUpgradeSettings{
+							MaxSurge:       new(int32(2)),
+							MaxUnavailable: new(int32(1)),
+						},
+						KubernetesLabels: infrav1.Labels{"env": "prod"},
+						KubernetesTaints: infrav1exp.Taints{
+							{Effect: "NoSchedule", Key: "dedicated", Value: "gpu"},
+						},
+						ArchitectureTaintBehavior: new(infrav1exp.ArchitectureTaintBehaviorNone),
+						ImageType:                 new("UBUNTU_CONTAINERD"),
+						InstanceType:              new("n2-standard-4"),
+						NodeLocations:             []string{"us-central1-a", "us-central1-b"},
+						NodeNetwork:               infrav1exp.NodeNetworkConfig{Tags: []string{"t1", "t2"}},
+						LinuxNodeConfig: &infrav1exp.LinuxNodeConfig{
+							CgroupMode: new(infrav1exp.ManagedNodePoolCgroupMode(2)),
+						},
+						NodeSecurity: infrav1exp.NodeSecurityConfig{
+							WorkloadMetadataMode: new(infrav1exp.WorkloadMetadataModeGKEMetadata),
+						},
+					},
+				},
+			},
+			mp: &clusterv1.MachinePool{
+				Spec: clusterv1.MachinePoolSpec{
+					Replicas: new(int32(3)),
+					Template: clusterv1.MachineTemplateSpec{
+						Spec: clusterv1.MachineSpec{
+							Version: "v1.35.0",
+						},
+					},
+				},
+			},
+			location: regionalLocation,
+			existingNodePool: &containerpb.NodePool{
+				Version:   "1.34.0-gke.1",
+				Locations: []string{"us-central1-a"},
+				Config: &containerpb.NodeConfig{
+					Labels:      map[string]string{"env": "dev"},
+					ImageType:   "COS_CONTAINERD",
+					MachineType: "n2-standard-2",
+				},
+			},
+			wantSequence: []*containerpb.UpdateNodePoolRequest{
+				{
+					UpgradeSettings: &containerpb.NodePool_UpgradeSettings{
+						MaxSurge: 2, MaxUnavailable: 1, Strategy: &surgeUpdateStrategy,
+					},
+					Labels: &containerpb.NodeLabels{Labels: map[string]string{"env": "prod"}},
+					Taints: &containerpb.NodeTaints{Taints: []*containerpb.NodeTaint{
+						{Key: "dedicated", Value: "gpu", Effect: containerpb.NodeTaint_NO_SCHEDULE},
+					}},
+					Tags: &containerpb.NetworkTags{Tags: []string{"t1", "t2"}},
+				},
+				{NodeVersion: "1.35.0"},
+				{TaintConfig: &containerpb.TaintConfig{
+					ArchitectureTaintBehavior: containerpb.TaintConfig_NONE.Enum(),
+				}},
+				{ImageType: "UBUNTU_CONTAINERD"},
+				{MachineType: "n2-standard-4"},
+				{Locations: []string{"us-central1-a", "us-central1-b"}},
+				{LinuxNodeConfig: &containerpb.LinuxNodeConfig{
+					CgroupMode: containerpb.LinuxNodeConfig_CGROUP_MODE_V2,
+				}},
+				{WorkloadMetadataConfig: &containerpb.WorkloadMetadataConfig{
+					Mode: containerpb.WorkloadMetadataConfig_GKE_METADATA,
+				}},
+			},
+		},
+		{
+			name:        "when everything matches there's no update sequence",
+			location:    zonalLocation,
+			machinePool: defaultGCPManagedMachinePool(),
+			mp:          defaultMachinePool(),
+			existingNodePool: &containerpb.NodePool{
+				Config: &containerpb.NodeConfig{},
+			},
+		},
+		{
+			name:        "clearing works correctly for fields that support it",
+			location:    regionalLocation,
+			machinePool: defaultGCPManagedMachinePool(),
+			mp:          defaultMachinePool(),
+			existingNodePool: &containerpb.NodePool{
+				Config: &containerpb.NodeConfig{
+					Labels: map[string]string{"env": "prod"},
+					Taints: []*containerpb.NodeTaint{
+						{
+							Key:    "my-taint",
+							Value:  "set",
+							Effect: containerpb.NodeTaint_NO_SCHEDULE,
+						},
+					},
+					Tags: []string{
+						"tag-a",
+						"tag-b",
+					},
+				},
+			},
+			wantSequence: []*containerpb.UpdateNodePoolRequest{
+				{
+					Labels: &containerpb.NodeLabels{},
+					Taints: &containerpb.NodeTaints{},
+					Tags:   &containerpb.NetworkTags{},
+				},
+			},
+		},
+		{
+			name:     "if fields are empty, they converge against nil",
+			location: zonalLocation,
+			machinePool: &infrav1exp.GCPManagedMachinePool{
+				Spec: infrav1exp.GCPManagedMachinePoolSpec{
+					GCPManagedMachinePoolClassSpec: infrav1exp.GCPManagedMachinePoolClassSpec{
+						KubernetesLabels: infrav1.Labels{},
+						KubernetesTaints: infrav1exp.Taints{},
+						NodeNetwork:      infrav1exp.NodeNetworkConfig{Tags: []string{}},
+					},
+				},
+			},
+			mp: defaultMachinePool(),
+			existingNodePool: &containerpb.NodePool{
+				Config: &containerpb.NodeConfig{},
+			},
+		},
+		{
+			name:     "resource labels appear at the correct position in the order",
+			location: zonalLocation,
+			machinePool: &infrav1exp.GCPManagedMachinePool{
+				Spec: infrav1exp.GCPManagedMachinePoolSpec{
+					GCPManagedMachinePoolClassSpec: infrav1exp.GCPManagedMachinePoolClassSpec{
+						InstanceType: new("n2-standard-8"),
+						AdditionalLabels: map[string]string{
+							"foo": "bar",
+						},
+					},
+				},
+			},
+			mp: defaultMachinePool(),
+			existingNodePool: &containerpb.NodePool{
+				Config: &containerpb.NodeConfig{
+					MachineType: "n2-standard-4",
+				},
+			},
+			existingTemplateLabels: map[string]string{
+				"bing":                      "bong",
+				"capg-cluster-test-cluster": "owned",
+			},
+			wantSequence: []*containerpb.UpdateNodePoolRequest{
+				{
+					MachineType: "n2-standard-8",
+				},
+				{
+					ResourceLabels: &containerpb.ResourceLabels{Labels: map[string]string{
+						"foo":                       "bar",
+						"capg-cluster-test-cluster": "owned",
+					}},
+				},
+			},
+		},
+		{
+			name:     "resource labels are split from locations",
+			location: zonalLocation,
+			machinePool: &infrav1exp.GCPManagedMachinePool{
+				Spec: infrav1exp.GCPManagedMachinePoolSpec{
+					GCPManagedMachinePoolClassSpec: infrav1exp.GCPManagedMachinePoolClassSpec{
+						AdditionalLabels: map[string]string{
+							"foo": "bar",
+						},
+						NodeLocations: []string{
+							"us-central1-a",
+							"us-central1-b",
+						},
+					},
+				},
+			},
+			mp: defaultMachinePool(),
+			existingNodePool: &containerpb.NodePool{
+				Config: &containerpb.NodeConfig{},
+				Locations: []string{
+					"us-central1-c",
+					"us-central1-d",
+				},
+			},
+			existingTemplateLabels: map[string]string{
+				"bing":                      "bong",
+				"capg-cluster-test-cluster": "owned",
+			},
+			wantSequence: []*containerpb.UpdateNodePoolRequest{
+				{
+					ResourceLabels: &containerpb.ResourceLabels{Labels: map[string]string{
+						"foo":                       "bar",
+						"capg-cluster-test-cluster": "owned",
+					}},
+				},
+				{
+					Locations: []string{
+						"us-central1-a",
+						"us-central1-b",
+					},
+				},
+			},
+		},
+		{
+			name:     "when resource labels match the template nothing happens",
+			location: zonalLocation,
+			machinePool: &infrav1exp.GCPManagedMachinePool{
+				Spec: infrav1exp.GCPManagedMachinePoolSpec{
+					GCPManagedMachinePoolClassSpec: infrav1exp.GCPManagedMachinePoolClassSpec{
+						AdditionalLabels: map[string]string{
+							"foo": "bar",
+						},
+					},
+				},
+			},
+			mp: defaultMachinePool(),
+			existingNodePool: &containerpb.NodePool{
+				Config: &containerpb.NodeConfig{},
+			},
+			existingTemplateLabels: map[string]string{
+				"foo":                       "bar",
+				"capg-cluster-test-cluster": "owned",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewWithT(t)
+			svc := newTestService(tt.machinePool, tt.mp, defaultControlPlane(), tt.location)
+			templateLabels := tt.existingTemplateLabels
+			for _, wantedRequest := range tt.wantSequence {
+				needUpdate, req := svc.checkDiffAndPrepareUpdateConfig(tt.existingNodePool, templateLabels)
+				g.Expect(needUpdate).To(BeTrue())
+				g.Expect(req).To(BeComparableTo(wantedRequest, protocmp.Transform(), protocmp.IgnoreFields(&containerpb.UpdateNodePoolRequest{}, "name")))
+				applyNodeUpdateReqToNodepool(t, req, tt.existingNodePool, &templateLabels)
+			}
+			needUpdate, req := svc.checkDiffAndPrepareUpdateConfig(tt.existingNodePool, templateLabels)
+			g.Expect(needUpdate).To(BeFalse())
+			g.Expect(req).To(BeNil())
 		})
 	}
 }
