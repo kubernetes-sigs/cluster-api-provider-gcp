@@ -131,13 +131,6 @@ func (s *ManagedClusterScope) NetworkProject() string {
 	return ptr.Deref(s.GCPManagedCluster.Spec.Network.HostProject, s.Project())
 }
 
-// SkipFirewallRulesManagement returns whether the spec indicates that firewall rules
-// should be created or not. Firewall rules will not be created when the cluster
-// contains a shared VPC network.
-func (s *ManagedClusterScope) SkipFirewallRulesManagement() bool {
-	return s.IsSharedVpc()
-}
-
 // IsSharedVpc returns true If sharedVPC used else , returns false.
 func (s *ManagedClusterScope) IsSharedVpc() bool {
 	return s.NetworkProject() != s.Project()

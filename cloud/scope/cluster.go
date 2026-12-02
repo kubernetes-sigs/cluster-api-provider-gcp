@@ -124,13 +124,6 @@ func (s *ClusterScope) NetworkProject() string {
 	return ptr.Deref(s.GCPCluster.Spec.Network.HostProject, s.Project())
 }
 
-// SkipFirewallRulesManagement returns whether the spec indicates that firewall rules
-// should be created or not. Firewall rules will not be created when the cluster
-// contains a shared VPC network.
-func (s *ClusterScope) SkipFirewallRulesManagement() bool {
-	return s.IsSharedVpc()
-}
-
 // IsSharedVpc returns true If sharedVPC used else , returns false.
 func (s *ClusterScope) IsSharedVpc() bool {
 	return s.NetworkProject() != s.Project()
@@ -316,7 +309,15 @@ func (s *ClusterScope) SubnetSpecs() []*compute.Subnetwork {
 
 // FirewallRulesSpec returns google compute firewall spec.
 func (s *ClusterScope) FirewallRulesSpec() ([]*compute.Firewall, error) {
-	return createFirewallRules(s.Name(), s.NetworkLink(), s.GCPCluster.Spec.Network.Firewall.DefaultRulesManagement, s.GCPCluster.Spec.Network.Firewall.FirewallRules, s.resolvePortNumber())
+	// DefaultRulesManagement has no effect on a shared VPC: the default rules of such
+	// a cluster belong to the host project and are managed outside of CAPG, so only
+	// the user specified rules are reconciled.
+	defaultManagement := s.GCPCluster.Spec.Network.Firewall.DefaultRulesManagement
+	if s.IsSharedVpc() {
+		defaultManagement = infrav1.RulesManagementUnmanaged
+	}
+
+	return createFirewallRules(s.Name(), s.NetworkLink(), defaultManagement, s.GCPCluster.Spec.Network.Firewall.FirewallRules, s.resolvePortNumber())
 }
 
 // ANCHOR_END: ClusterFirewallSpec
