@@ -187,7 +187,8 @@ spec:
                         description: |-
                           DefaultRulesManagement determines the management policy for the default firewall rules
                           created by the controller. DefaultRulesManagement has no effect on user specified firewall
-                          rules. DefaultRulesManagement has no effect when a HostProject is specified.
+                          rules. DefaultRulesManagement has no effect when a HostProject is specified, because the
+                          controller never creates default firewall rules for a shared VPC network.
                           "Managed": The controller will create and manage firewall rules.
                           "Unmanaged": The controller will not create or modify any firewall rules. If
                           the RulesManagement is changed from Managed to Unmanaged after the firewall rules
@@ -200,8 +201,9 @@ spec:
                         type: string
                       firewallRules:
                         description: |-
-                          FirewallRules is a list of additional firewall rules to create. FirewallRules has no effect
-                          when a HostProject is specified.
+                          FirewallRules is a list of additional firewall rules to create. When a HostProject is
+                          specified, the rules are created in the host project, which owns the shared network, so
+                          the controller requires permission to manage firewall rules in that project.
                         items:
                           description: FirewallRule describes a GCP firewall rule.
                           properties:

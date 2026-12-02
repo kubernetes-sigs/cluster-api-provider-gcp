@@ -276,7 +276,8 @@ type FirewallRule struct {
 type FirewallSpec struct {
 	// DefaultRulesManagement determines the management policy for the default firewall rules
 	// created by the controller. DefaultRulesManagement has no effect on user specified firewall
-	// rules. DefaultRulesManagement has no effect when a HostProject is specified.
+	// rules. DefaultRulesManagement has no effect when a HostProject is specified, because the
+	// controller never creates default firewall rules for a shared VPC network.
 	// "Managed": The controller will create and manage firewall rules.
 	// "Unmanaged": The controller will not create or modify any firewall rules. If
 	// the RulesManagement is changed from Managed to Unmanaged after the firewall rules
@@ -287,8 +288,9 @@ type FirewallSpec struct {
 	// +kubebuilder:default:="Managed"
 	DefaultRulesManagement RulesManagementPolicy `json:"defaultRulesManagement,omitempty"`
 
-	// FirewallRules is a list of additional firewall rules to create. FirewallRules has no effect
-	// when a HostProject is specified.
+	// FirewallRules is a list of additional firewall rules to create. When a HostProject is
+	// specified, the rules are created in the host project, which owns the shared network, so
+	// the controller requires permission to manage firewall rules in that project.
 	// +kubebuilder:validation:MaxItems=50
 	// +optional
 	FirewallRules []FirewallRule `json:"firewallRules,omitempty"`
