@@ -18,6 +18,7 @@ package nodepools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"testing"
@@ -49,7 +50,18 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
-var surgeUpdateStrategy = containerpb.NodePoolUpdateStrategy_SURGE
+const (
+	capiClusterName  = "test-cluster"
+	capgClusterLabel = "capg-cluster-" + gcpClusterName
+	gcpClusterName   = "my-cluster"
+	gcpProjectName   = "test-project"
+	nodePoolName     = "test-pool"
+)
+
+var (
+	nodePoolFullName    = fmt.Sprintf("projects/%s/locations/us-central1-a/clusters/%s/nodePools/%s", gcpProjectName, gcpClusterName, nodePoolName)
+	surgeUpdateStrategy = containerpb.NodePoolUpdateStrategy_SURGE
+)
 
 func init() {
 	_ = infrav1exp.AddToScheme(scheme.Scheme)
@@ -81,9 +93,9 @@ func defaultControlPlane() *infrav1exp.GCPManagedControlPlane {
 	return &infrav1exp.GCPManagedControlPlane{
 		Spec: infrav1exp.GCPManagedControlPlaneSpec{
 			GCPManagedControlPlaneClassSpec: infrav1exp.GCPManagedControlPlaneClassSpec{
-				Project:     "test-project",
+				Project:     gcpProjectName,
 				Location:    "us-central1-a",
-				ClusterName: "test-cluster",
+				ClusterName: gcpClusterName,
 			},
 		},
 	}
@@ -224,9 +236,9 @@ func TestCheckDiffAndPrepareUpdateConfig(t *testing.T) {
 			},
 			// Template already has both the user label and the CAPG ownership label.
 			existingTemplateLabels: map[string]string{
-				"user-label":                "value",
-				"capg-cluster-test-cluster": "owned",
-				"goog-gke-node":             "",
+				"user-label":     "value",
+				capgClusterLabel: "owned",
+				"goog-gke-node":  "",
 			},
 			wantNeedUpdate: false,
 		},
@@ -246,7 +258,7 @@ func TestCheckDiffAndPrepareUpdateConfig(t *testing.T) {
 			},
 			// Template is missing the desired user-label.
 			existingTemplateLabels: map[string]string{
-				"capg-cluster-test-cluster": "owned",
+				capgClusterLabel: "owned",
 			},
 			wantNeedUpdate: true,
 			validateUpdateFunc: func(t *testing.T, req *containerpb.UpdateNodePoolRequest) {
@@ -805,8 +817,8 @@ func TestCheckDiffAndPrepareUpdateConfig_Sequence(t *testing.T) {
 				},
 			},
 			existingTemplateLabels: map[string]string{
-				"bing":                      "bong",
-				"capg-cluster-test-cluster": "owned",
+				"bing":           "bong",
+				capgClusterLabel: "owned",
 			},
 			wantSequence: []*containerpb.UpdateNodePoolRequest{
 				{
@@ -814,8 +826,8 @@ func TestCheckDiffAndPrepareUpdateConfig_Sequence(t *testing.T) {
 				},
 				{
 					ResourceLabels: &containerpb.ResourceLabels{Labels: map[string]string{
-						"foo":                       "bar",
-						"capg-cluster-test-cluster": "owned",
+						"foo":            "bar",
+						capgClusterLabel: "owned",
 					}},
 				},
 			},
@@ -845,14 +857,14 @@ func TestCheckDiffAndPrepareUpdateConfig_Sequence(t *testing.T) {
 				},
 			},
 			existingTemplateLabels: map[string]string{
-				"bing":                      "bong",
-				"capg-cluster-test-cluster": "owned",
+				"bing":           "bong",
+				capgClusterLabel: "owned",
 			},
 			wantSequence: []*containerpb.UpdateNodePoolRequest{
 				{
 					ResourceLabels: &containerpb.ResourceLabels{Labels: map[string]string{
-						"foo":                       "bar",
-						"capg-cluster-test-cluster": "owned",
+						"foo":            "bar",
+						capgClusterLabel: "owned",
 					}},
 				},
 				{
@@ -880,8 +892,8 @@ func TestCheckDiffAndPrepareUpdateConfig_Sequence(t *testing.T) {
 				Config: &containerpb.NodeConfig{},
 			},
 			existingTemplateLabels: map[string]string{
-				"foo":                       "bar",
-				"capg-cluster-test-cluster": "owned",
+				"foo":            "bar",
+				capgClusterLabel: "owned",
 			},
 		},
 	}
@@ -907,9 +919,9 @@ func TestCheckDiffAndPrepareUpdateConfig_WorkloadMetadataMode(t *testing.T) {
 	controlPlane := &infrav1exp.GCPManagedControlPlane{
 		Spec: infrav1exp.GCPManagedControlPlaneSpec{
 			GCPManagedControlPlaneClassSpec: infrav1exp.GCPManagedControlPlaneClassSpec{
-				Project:     "test-project",
+				Project:     gcpProjectName,
 				Location:    "us-central1-a",
-				ClusterName: "test-cluster",
+				ClusterName: gcpClusterName,
 			},
 		},
 	}
@@ -976,7 +988,7 @@ func TestCheckDiffAndPrepareUpdateConfig_WorkloadMetadataMode(t *testing.T) {
 			machinePool := &infrav1exp.GCPManagedMachinePool{
 				Spec: infrav1exp.GCPManagedMachinePoolSpec{
 					GCPManagedMachinePoolClassSpec: infrav1exp.GCPManagedMachinePoolClassSpec{
-						NodePoolName: "test-pool",
+						NodePoolName: nodePoolName,
 						NodeSecurity: infrav1exp.NodeSecurityConfig{
 							WorkloadMetadataMode: tt.workloadMetadataMode,
 						},
@@ -1090,8 +1102,8 @@ func TestCheckDiffAndPrepareUpdateSize(t *testing.T) {
 			controlPlane: &infrav1exp.GCPManagedControlPlane{
 				Spec: infrav1exp.GCPManagedControlPlaneSpec{
 					GCPManagedControlPlaneClassSpec: infrav1exp.GCPManagedControlPlaneClassSpec{
-						Project:     "test-project",
-						ClusterName: "test-cluster",
+						Project:     gcpProjectName,
+						ClusterName: gcpClusterName,
 					},
 				},
 			},
@@ -1108,8 +1120,8 @@ func TestCheckDiffAndPrepareUpdateSize(t *testing.T) {
 			controlPlane: &infrav1exp.GCPManagedControlPlane{
 				Spec: infrav1exp.GCPManagedControlPlaneSpec{
 					GCPManagedControlPlaneClassSpec: infrav1exp.GCPManagedControlPlaneClassSpec{
-						Project:     "test-project",
-						ClusterName: "test-cluster",
+						Project:     gcpProjectName,
+						ClusterName: gcpClusterName,
 					},
 				},
 			},
@@ -1126,9 +1138,9 @@ func TestCheckDiffAndPrepareUpdateSize(t *testing.T) {
 			controlPlane: &infrav1exp.GCPManagedControlPlane{
 				Spec: infrav1exp.GCPManagedControlPlaneSpec{
 					GCPManagedControlPlaneClassSpec: infrav1exp.GCPManagedControlPlaneClassSpec{
-						Project:     "test-project",
+						Project:     gcpProjectName,
 						Location:    "us-central1",
-						ClusterName: "test-cluster",
+						ClusterName: gcpClusterName,
 					},
 				},
 			},
@@ -1147,9 +1159,9 @@ func TestCheckDiffAndPrepareUpdateSize(t *testing.T) {
 			controlPlane: &infrav1exp.GCPManagedControlPlane{
 				Spec: infrav1exp.GCPManagedControlPlaneSpec{
 					GCPManagedControlPlaneClassSpec: infrav1exp.GCPManagedControlPlaneClassSpec{
-						Project:     "test-project",
+						Project:     gcpProjectName,
 						Location:    "us-central1",
-						ClusterName: "test-cluster",
+						ClusterName: gcpClusterName,
 					},
 				},
 			},
@@ -1166,9 +1178,9 @@ func TestCheckDiffAndPrepareUpdateSize(t *testing.T) {
 			controlPlane: &infrav1exp.GCPManagedControlPlane{
 				Spec: infrav1exp.GCPManagedControlPlaneSpec{
 					GCPManagedControlPlaneClassSpec: infrav1exp.GCPManagedControlPlaneClassSpec{
-						Project:     "test-project",
+						Project:     gcpProjectName,
 						Location:    "us-central1",
-						ClusterName: "test-cluster",
+						ClusterName: gcpClusterName,
 					},
 				},
 			},
@@ -1186,9 +1198,9 @@ func TestCheckDiffAndPrepareUpdateSize(t *testing.T) {
 			controlPlane: &infrav1exp.GCPManagedControlPlane{
 				Spec: infrav1exp.GCPManagedControlPlaneSpec{
 					GCPManagedControlPlaneClassSpec: infrav1exp.GCPManagedControlPlaneClassSpec{
-						Project:     "test-project",
+						Project:     gcpProjectName,
 						Location:    "us-central1",
-						ClusterName: "test-cluster",
+						ClusterName: gcpClusterName,
 					},
 				},
 			},
@@ -1425,11 +1437,34 @@ func TestCheckDiffAndPrepareUpdateAutoscaling(t *testing.T) {
 
 type fakeClusterManager struct {
 	containerpb.UnimplementedClusterManagerServer
-	nodePool *containerpb.NodePool
+	nodePool                 *containerpb.NodePool
+	operations               []*containerpb.Operation
+	listOperationsError      error
+	listOpsCallCounter       int
+	setNodePoolSizeRecording *containerpb.SetNodePoolSizeRequest
 }
 
 func (f *fakeClusterManager) GetNodePool(_ context.Context, _ *containerpb.GetNodePoolRequest) (*containerpb.NodePool, error) {
 	return f.nodePool, nil
+}
+
+func (f *fakeClusterManager) ListOperations(_ context.Context, _ *containerpb.ListOperationsRequest) (*containerpb.ListOperationsResponse, error) {
+	f.listOpsCallCounter++
+	if f.listOperationsError != nil {
+		return nil, f.listOperationsError
+	}
+
+	return &containerpb.ListOperationsResponse{
+		Operations:   f.operations,
+		MissingZones: nil,
+	}, nil
+}
+
+func (f *fakeClusterManager) SetNodePoolSize(_ context.Context, req *containerpb.SetNodePoolSizeRequest) (*containerpb.Operation, error) {
+	f.setNodePoolSizeRecording = req
+	return &containerpb.Operation{
+		Name: "bar",
+	}, nil
 }
 
 type fakeResolver struct{}
@@ -1444,7 +1479,7 @@ func (f *fakeResolver) Resolve(_ context.Context, _, _ string) (*location.Resolv
 
 // newReconcileTestService returns a Service backed by a fake GKE API that always returns nodePool.
 // The machine pool starts as ready, so tests can check that a reconcile marks it as not ready.
-func newReconcileTestService(t *testing.T, nodePool *containerpb.NodePool, replicas *int32) *Service {
+func newReconcileTestService(t *testing.T, replicas *int32, fakeCM *fakeClusterManager) *Service {
 	t.Helper()
 	ctx := context.TODO()
 
@@ -1453,7 +1488,7 @@ func newReconcileTestService(t *testing.T, nodePool *containerpb.NodePool, repli
 		t.Fatal(err)
 	}
 	server := grpc.NewServer()
-	containerpb.RegisterClusterManagerServer(server, &fakeClusterManager{nodePool: nodePool})
+	containerpb.RegisterClusterManagerServer(server, fakeCM)
 	go func() { _ = server.Serve(lis) }()
 	t.Cleanup(server.Stop)
 
@@ -1475,7 +1510,7 @@ func newReconcileTestService(t *testing.T, nodePool *containerpb.NodePool, repli
 		t.Fatal(err)
 	}
 
-	gcpMachinePool := &infrav1exp.GCPManagedMachinePool{ObjectMeta: metav1.ObjectMeta{Name: "test-pool"}}
+	gcpMachinePool := &infrav1exp.GCPManagedMachinePool{ObjectMeta: metav1.ObjectMeta{Name: nodePoolName}}
 	gcpMachinePool.Status.Ready = true
 	v1beta1conditions.MarkTrue(gcpMachinePool, clusterv1beta1.ReadyCondition)
 	v1beta2conditions.Set(gcpMachinePool, metav1.Condition{
@@ -1489,7 +1524,7 @@ func newReconcileTestService(t *testing.T, nodePool *containerpb.NodePool, repli
 
 	s, err := scope.NewManagedMachinePoolScope(ctx, scope.ManagedMachinePoolScopeParams{
 		Client:                      fake.NewClientBuilder().WithScheme(scheme.Scheme).Build(),
-		Cluster:                     &clusterv1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: "test-cluster"}},
+		Cluster:                     &clusterv1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: capiClusterName}},
 		MachinePool:                 machinePool,
 		GCPManagedCluster:           &infrav1exp.GCPManagedCluster{},
 		GCPManagedControlPlane:      defaultControlPlane(),
@@ -1563,7 +1598,7 @@ func TestService_Reconcile(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.TODO()
-			svc := newReconcileTestService(t, tt.nodePool, tt.replicas)
+			svc := newReconcileTestService(t, tt.replicas, &fakeClusterManager{nodePool: tt.nodePool})
 			res, err := svc.Reconcile(ctx)
 			if (res != ctrl.Result{}) != tt.wantRequeue {
 				t.Errorf("Reconcile() got = %v, wanted requeue to be %v", res, tt.wantRequeue)
@@ -1655,12 +1690,76 @@ func TestService_ReconcileWithAutoscaling(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			g := NewWithT(t)
-			svc := newReconcileTestService(t, test.nodePool, nil)
+			svc := newReconcileTestService(t, nil, &fakeClusterManager{nodePool: test.nodePool})
 			svc.scope.MachinePool.Spec.Replicas = new(test.machinePoolReplicas)
 			svc.scope.GCPManagedMachinePool.Spec.Scaling = test.scalingBlock
 			res, err := svc.Reconcile(t.Context())
 			g.Expect(err).NotTo(HaveOccurred())
 			g.Expect(res.RequeueAfter).To(Equal(test.wantRequeueAfter))
+		})
+	}
+}
+
+type wantedRequest struct {
+	name      string
+	nodeCount int32
+}
+
+func TestService_ReconcileOperationsGuard(t *testing.T) {
+	tests := []struct {
+		name                string
+		operations          []*containerpb.Operation
+		listOperationsError error
+		wantedRequest       *wantedRequest
+		wantedListCallCount int
+		wantRequeue         bool
+	}{
+		{
+			name: "busy cluster gives no update call",
+			operations: []*containerpb.Operation{
+				{
+					Status:     containerpb.Operation_RUNNING,
+					TargetLink: "https://container.googleapis.com/v1/projects/503505288176/locations/us-central1/clusters/" + gcpClusterName,
+				},
+			},
+			wantedListCallCount: 1,
+			wantRequeue:         true,
+		},
+		{
+			name:                "listing error still sends update",
+			wantedListCallCount: 1,
+			listOperationsError: errors.New("error listing operations"),
+			wantedRequest: &wantedRequest{
+				name:      nodePoolFullName,
+				nodeCount: 3,
+			},
+			wantRequeue: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			g := NewWithT(t)
+			fakeCM := fakeClusterManager{
+				nodePool:            &containerpb.NodePool{Status: containerpb.NodePool_RUNNING, InitialNodeCount: 1, Locations: []string{"us-central1-a"}},
+				operations:          test.operations,
+				listOperationsError: test.listOperationsError,
+			}
+			svc := newReconcileTestService(t, new(int32(3)), &fakeCM)
+			res, err := svc.Reconcile(t.Context())
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(fakeCM.listOpsCallCounter).To(Equal(test.wantedListCallCount))
+			if test.wantedRequest != nil {
+				g.Expect(fakeCM.setNodePoolSizeRecording.GetName()).To(Equal(test.wantedRequest.name))
+				g.Expect(fakeCM.setNodePoolSizeRecording.GetNodeCount()).To(Equal(test.wantedRequest.nodeCount))
+			} else {
+				g.Expect(fakeCM.setNodePoolSizeRecording).To(BeNil())
+			}
+
+			if test.wantRequeue {
+				g.Expect(res.RequeueAfter).ToNot(BeZero())
+			} else {
+				g.Expect(res.RequeueAfter).To(BeZero())
+			}
 		})
 	}
 }
