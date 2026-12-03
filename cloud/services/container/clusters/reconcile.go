@@ -286,20 +286,21 @@ func (s *Service) Reconcile(ctx context.Context) (ctrl.Result, error) {
 
 	if cluster.GetStatus() == containerpb.Cluster_RECONCILING {
 		log.Info("Cluster reconciling in progress")
-		v1beta2conditions.Set(s.scope.V1Beta2ConditionSetter(), metav1.Condition{
-			Type:   infrav1exp.GCPManagedControlPlaneGKEControlPlaneUpdatingCondition,
-			Status: metav1.ConditionTrue,
-			Reason: infrav1exp.GKEControlPlaneUpdatingReason,
-		})
-		v1beta1conditions.MarkTrue(s.scope.ConditionSetter(), infrav1exp.GKEControlPlaneUpdatingCondition)
-		s.scope.GCPManagedControlPlane.Status.Initialized = true
-		s.scope.GCPManagedControlPlane.Status.Ready = true
-		return ctrl.Result{RequeueAfter: reconciler.DefaultRetryTime}, nil
+		return s.setClusterToReconciling(), nil
 	}
 
 	needUpdate, updateClusterRequest := s.checkDiffAndPrepareUpdate(cluster, &log)
 	if needUpdate {
 		log.Info("Update required")
+		var busy bool
+		busy, err = shared.CheckClusterBusy(ctx, s.scope.ManagedControlPlaneClient(), s.scope.ClusterLocation(), s.scope.ClusterName())
+		if err != nil {
+			log.Error(err, "Operations check on cluster failed, proceeding without guard. Request to update the cluster may fail if cluster is busy.")
+		}
+		if busy {
+			log.Info("Cluster busy with another operation, requeueing")
+			return s.setClusterToReconciling(), nil
+		}
 		err = s.updateCluster(ctx, updateClusterRequest, &log)
 		if err != nil {
 			return ctrl.Result{}, err
@@ -352,6 +353,18 @@ func (s *Service) Reconcile(ctx context.Context) (ctrl.Result, error) {
 	log.Info("Cluster reconciled")
 
 	return ctrl.Result{}, nil
+}
+
+func (s *Service) setClusterToReconciling() ctrl.Result {
+	v1beta2conditions.Set(s.scope.V1Beta2ConditionSetter(), metav1.Condition{
+		Type:   infrav1exp.GCPManagedControlPlaneGKEControlPlaneUpdatingCondition,
+		Status: metav1.ConditionTrue,
+		Reason: infrav1exp.GKEControlPlaneUpdatingReason,
+	})
+	v1beta1conditions.MarkTrue(s.scope.ConditionSetter(), infrav1exp.GKEControlPlaneUpdatingCondition)
+	s.scope.GCPManagedControlPlane.Status.Initialized = true
+	s.scope.GCPManagedControlPlane.Status.Ready = true
+	return ctrl.Result{RequeueAfter: reconciler.DefaultRetryTime}
 }
 
 // Delete delete GKE cluster.
