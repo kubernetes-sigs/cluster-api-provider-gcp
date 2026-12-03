@@ -314,6 +314,22 @@ func (s *Service) Reconcile(ctx context.Context) (ctrl.Result, error) {
 	needUpdateAutoscaling, setNodePoolAutoscalingRequest := s.checkDiffAndPrepareUpdateAutoscaling(nodePool)
 	needUpdateConfig, nodePoolUpdateConfigRequest := s.checkDiffAndPrepareUpdateConfig(nodePool, templateLabels)
 
+	if needUpdateSize || needUpdateAutoscaling || needUpdateConfig {
+		busy, err := shared.CheckClusterBusy(ctx, s.scope.ManagedMachinePoolClient(), s.scope.Parent(), s.scope.GCPManagedControlPlane.Spec.ClusterName)
+		if err != nil {
+			log.Error(err, "Operations check on cluster failed, proceeding without guard. Request to update the cluster may fail if cluster is busy.")
+		} else if busy {
+			log.Info("Cluster busy with another operation, requeueing")
+			v1beta2conditions.Set(s.scope.V1Beta2ConditionSetter(), metav1.Condition{
+				Type:   infrav1exp.GCPManagedMachinePoolGKEMachinePoolUpdatingCondition,
+				Status: metav1.ConditionTrue,
+				Reason: infrav1exp.GKEMachinePoolUpdatingReason,
+			})
+			v1beta1conditions.MarkTrue(s.scope.ConditionSetter(), infrav1exp.GKEMachinePoolUpdatingCondition)
+			return ctrl.Result{RequeueAfter: reconciler.DefaultRetryTime}, nil
+		}
+	}
+
 	if needUpdateSize {
 		log.Info("Size update required")
 		err = s.updateNodePoolSize(ctx, setNodePoolSizeRequest)
