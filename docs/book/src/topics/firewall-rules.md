@@ -68,7 +68,7 @@ spec:
 **Important Notes:**
 - CAPG allows switching from `Managed` to `Unmanaged` and vice versa. Switching from `Unmanaged` to `Managed` makes CAPG create the default rules if they don't already exist. Switching from `Managed` to `Unmanaged` **deletes** the default rules CAPG already created: they are recorded in `status.network.firewallRules`, and every recorded rule the spec no longer asks for is pruned on the next reconcile. Set `Unmanaged` from the start if you want to own rules with those names yourself
 - **GCPManagedCluster (GKE):** The `defaultRulesManagement` field is ignored. CAPG does not create default firewall rules for GKE clusters because the default rules target CAPI-specific instance tags (e.g. `<cluster>-control-plane`, `<cluster>-node`) that do not exist on GKE nodes. Only custom firewall rules defined in `firewallRules` are reconciled
-- When using a shared VPC (`HostProject`), CAPG will not create, modify, or delete any firewall rules (default or custom)
+- **Shared VPC (`HostProject`):** The `defaultRulesManagement` field is ignored. CAPG does not create default firewall rules for shared VPC clusters because those rules belong to whoever owns the shared network. Only custom firewall rules defined in `firewallRules` are reconciled, and they are created in the host project, which owns the network. Defining them therefore requires the CAPG service account to have permission to manage firewall rules in the host project. A shared VPC cluster that defines no rule of its own needs no permission there, because CAPG then touches nothing in that project
 
 ## Custom Firewall Rules
 
@@ -358,7 +358,7 @@ Failures are also recorded as Warning events on the cluster object (`kubectl des
 If the logs don't explain it:
 
 1. Check that `defaultRulesManagement` is set to `Managed` if you expect default rules
-2. Verify you're not using a shared VPC (HostProject), which disables custom firewall rules
+2. On a shared VPC (`HostProject`), custom rules are created in the host project rather than the cluster's project, so look for them there and confirm the CAPG service account can manage firewall rules in that project. Default rules are never created for a shared VPC
 3. Ensure rule names are unique and follow GCP naming conventions. CAPG prepends the cluster name and truncates to 63 characters, so two long names can collide into one rule
 4. Compare `spec.network.firewall.firewallRules` with `status.network.firewallRules`, which lists the rules CAPG manages
 5. Check GCP Cloud Console for any conflicting VPC firewall rules
