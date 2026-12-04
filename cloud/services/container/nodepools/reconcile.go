@@ -314,6 +314,22 @@ func (s *Service) Reconcile(ctx context.Context) (ctrl.Result, error) {
 	needUpdateAutoscaling, setNodePoolAutoscalingRequest := s.checkDiffAndPrepareUpdateAutoscaling(nodePool)
 	needUpdateConfig, nodePoolUpdateConfigRequest := s.checkDiffAndPrepareUpdateConfig(nodePool, templateLabels)
 
+	if needUpdateSize || needUpdateAutoscaling || needUpdateConfig {
+		busy, err := shared.CheckClusterBusy(ctx, s.scope.ManagedMachinePoolClient(), s.scope.Parent(), s.scope.GCPManagedControlPlane.Spec.ClusterName)
+		if err != nil {
+			log.Error(err, "Operations check on cluster failed, proceeding without guard. Request to update the cluster may fail if cluster is busy.")
+		} else if busy {
+			log.Info("Cluster busy with another operation, requeueing")
+			v1beta2conditions.Set(s.scope.V1Beta2ConditionSetter(), metav1.Condition{
+				Type:   infrav1exp.GCPManagedMachinePoolGKEMachinePoolUpdatingCondition,
+				Status: metav1.ConditionTrue,
+				Reason: infrav1exp.GKEMachinePoolUpdatingReason,
+			})
+			v1beta1conditions.MarkTrue(s.scope.ConditionSetter(), infrav1exp.GKEMachinePoolUpdatingCondition)
+			return ctrl.Result{RequeueAfter: reconciler.DefaultRetryTime}, nil
+		}
+	}
+
 	if needUpdateSize {
 		log.Info("Size update required")
 		err = s.updateNodePoolSize(ctx, setNodePoolSizeRequest)
@@ -351,7 +367,7 @@ func (s *Service) Reconcile(ctx context.Context) (ctrl.Result, error) {
 		log.Info("Node pool config update required", "request", nodePoolUpdateConfigRequest)
 		err = s.updateNodePoolConfig(ctx, nodePoolUpdateConfigRequest)
 		if err != nil {
-			return ctrl.Result{}, fmt.Errorf("node pool config update (either version/labels/taints/locations/image type/network tag/linux node config or all) failed: %w", err)
+			return ctrl.Result{}, fmt.Errorf("node pool config update failed: %w", err)
 		}
 		log.Info("Node pool config updating in progress")
 		s.scope.GCPManagedMachinePool.Status.Ready = true
@@ -628,112 +644,27 @@ func (s *Service) deleteNodePool(ctx context.Context) error {
 	return nil
 }
 
+// checkDiffAndPrepareUpdateConfig checks each feature of a NodePool that might require an update and then
+// produces the request that needs to be sent to action it. Only in-place fields (see updateGroups) are
+// combined into a single request. Everything else is sent on its own, because documentation on combining
+// fields in an update request is inconsistent.
 func (s *Service) checkDiffAndPrepareUpdateConfig(existingNodePool *containerpb.NodePool, existingTemplateLabels map[string]string) (bool, *containerpb.UpdateNodePoolRequest) {
-	needUpdate := false
-	updateNodePoolRequest := containerpb.UpdateNodePoolRequest{
-		Name: s.scope.NodePoolFullName(),
-	}
-
 	desiredNodePool := scope.ConvertToSdkNodePool(*s.scope.GCPManagedMachinePool, *s.scope.MachinePool, s.scope.IsRegional(), s.scope.GCPManagedControlPlane.Spec.ClusterName)
 
-	// Node version
-	if s.scope.NodePoolVersion() != "" {
-		desiredNodePoolVersion := infrav1exp.ConvertFromSdkNodeVersion(s.scope.NodePoolVersion())
-		if desiredNodePoolVersion != infrav1exp.ConvertFromSdkNodeVersion(existingNodePool.GetVersion()) {
-			needUpdate = true
-			updateNodePoolRequest.NodeVersion = desiredNodePoolVersion
+	for _, grp := range s.updateGroups(existingNodePool, desiredNodePool, existingTemplateLabels) {
+		req := containerpb.UpdateNodePoolRequest{
+			Name: s.scope.NodePoolFullName(),
 		}
-	}
-	// Kubernetes labels
-	if !cmp.Equal(desiredNodePool.GetConfig().GetLabels(), existingNodePool.GetConfig().GetLabels()) {
-		needUpdate = true
-		updateNodePoolRequest.Labels = &containerpb.NodeLabels{
-			Labels: desiredNodePool.GetConfig().GetLabels(),
+		changed := false
+		for _, chk := range grp.checks {
+			changed = chk.run(&req) || changed
 		}
-	}
-	// Kubernetes taints
-	if !cmp.Equal(desiredNodePool.GetConfig().GetTaints(), existingNodePool.GetConfig().GetTaints(), cmpopts.IgnoreUnexported(containerpb.NodeTaint{})) {
-		needUpdate = true
-		updateNodePoolRequest.Taints = &containerpb.NodeTaints{
-			Taints: desiredNodePool.GetConfig().GetTaints(),
+		if changed {
+			return true, &req
 		}
-	}
-	// Architecture taint behavior. GKE omits TaintConfig from GetNodePool when it has never been
-	// set, so only diff this when the spec asks for a behavior. Comparing unconditionally would
-	// make a pool that leaves the field unset report a change on every reconcile.
-	if desiredTaintConfig := desiredNodePool.GetConfig().GetTaintConfig(); desiredTaintConfig != nil {
-		if desiredTaintConfig.GetArchitectureTaintBehavior() != existingNodePool.GetConfig().GetTaintConfig().GetArchitectureTaintBehavior() {
-			needUpdate = true
-			updateNodePoolRequest.TaintConfig = desiredTaintConfig
-		}
-	}
-	// Node image type
-	// GCP API returns image type string in all uppercase, we can do a case-insensitive check here.
-	if desiredNodePool.GetConfig().GetImageType() != "" && !strings.EqualFold(desiredNodePool.GetConfig().GetImageType(), existingNodePool.GetConfig().GetImageType()) {
-		needUpdate = true
-		updateNodePoolRequest.ImageType = desiredNodePool.GetConfig().GetImageType()
-	}
-	// Node machine type — driven by spec.instanceType, the canonical field (spec.machineType
-	// is deprecated but resolves to the same underlying GKE field via ConvertToSdkNodePool).
-	if desiredNodePool.GetConfig().GetMachineType() != "" && desiredNodePool.GetConfig().GetMachineType() != existingNodePool.GetConfig().GetMachineType() {
-		needUpdate = true
-		updateNodePoolRequest.MachineType = desiredNodePool.GetConfig().GetMachineType()
-	}
-	// Node pool upgrade settings — controls how a machine type change (or any other change
-	// that requires replacing nodes) is rolled out.
-	if desiredUpgradeSettings := desiredNodePool.GetUpgradeSettings(); desiredUpgradeSettings != nil &&
-		!cmp.Equal(desiredUpgradeSettings, existingNodePool.GetUpgradeSettings(), cmpopts.IgnoreUnexported(containerpb.NodePool_UpgradeSettings{})) {
-		needUpdate = true
-		updateNodePoolRequest.UpgradeSettings = desiredUpgradeSettings
-	}
-	// Resource labels (AdditionalLabels) — GKE does not echo NodeConfig.ResourceLabels in
-	// GetNodePool responses, so we compare against the instance template's properties.labels
-	// instead (see fetchInstanceTemplateLabels). We use a subset check: all desired labels
-	// must be present with the correct value; GKE-internal labels on the template are ignored.
-	if existingTemplateLabels != nil {
-		desiredResourceLabels := scope.NodePoolResourceLabels(s.scope.GCPManagedMachinePool.Spec.AdditionalLabels, s.scope.GCPManagedControlPlane.Spec.ClusterName)
-		for k, v := range desiredResourceLabels {
-			if existingTemplateLabels[k] != v {
-				needUpdate = true
-				updateNodePoolRequest.ResourceLabels = &containerpb.ResourceLabels{
-					Labels: desiredResourceLabels,
-				}
-				break
-			}
-		}
-	}
-	// Locations
-	desiredLocations := s.scope.GCPManagedMachinePool.Spec.NodeLocations
-	if desiredLocations != nil && !cmp.Equal(desiredLocations, existingNodePool.GetLocations()) {
-		needUpdate = true
-		updateNodePoolRequest.Locations = desiredLocations
-	}
-	// Network tags
-	desiredNetworkTags := s.scope.GCPManagedMachinePool.Spec.NodeNetwork.Tags
-	if existingNodePool.GetConfig() != nil && !cmp.Equal(desiredNetworkTags, existingNodePool.GetConfig().GetTags()) {
-		needUpdate = true
-		updateNodePoolRequest.Tags = &containerpb.NetworkTags{
-			Tags: desiredNetworkTags,
-		}
-	}
-	// LinuxNodeConfig — only compare when the user has set it. ConvertToSdkLinuxNodeConfig
-	// returns a non-nil pointer even for nil input, which always differs from the nil
-	// GKE returns for pools with no linux node config, producing a spurious update loop.
-	if s.scope.GCPManagedMachinePool.Spec.LinuxNodeConfig != nil {
-		desiredLinuxNodeConfig := infrav1exp.ConvertToSdkLinuxNodeConfig(s.scope.GCPManagedMachinePool.Spec.LinuxNodeConfig)
-		if !cmp.Equal(desiredLinuxNodeConfig, existingNodePool.GetConfig().GetLinuxNodeConfig(), cmpopts.IgnoreUnexported(containerpb.LinuxNodeConfig{})) {
-			needUpdate = true
-			updateNodePoolRequest.LinuxNodeConfig = desiredLinuxNodeConfig
-		}
-	}
-	// WorkloadMetadataConfig
-	desiredWorkloadMetadataConfig := infrav1exp.ConvertToSdkWorkloadMetadataMode(s.scope.GCPManagedMachinePool.Spec.NodeSecurity.WorkloadMetadataMode)
-	if desiredWorkloadMetadataConfig != nil && !cmp.Equal(desiredWorkloadMetadataConfig, existingNodePool.GetConfig().GetWorkloadMetadataConfig(), cmpopts.IgnoreUnexported(containerpb.WorkloadMetadataConfig{})) {
-		needUpdate = true
-		updateNodePoolRequest.WorkloadMetadataConfig = desiredWorkloadMetadataConfig
 	}
 
-	return needUpdate, &updateNodePoolRequest
+	return false, nil
 }
 
 func (s *Service) checkDiffAndPrepareUpdateAutoscaling(existingNodePool *containerpb.NodePool) (bool, *containerpb.SetNodePoolAutoscalingRequest) {
