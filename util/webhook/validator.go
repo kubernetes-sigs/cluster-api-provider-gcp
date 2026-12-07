@@ -31,6 +31,8 @@ const (
 
 // ValidateImmutable validates equality across two values,
 // and returns a meaningful error to indicate a changed value, a newly set value, or a newly unset value.
+//
+// Deprecated: use Immutable, run through a Manager, instead.
 func ValidateImmutable(path *field.Path, oldVal, newVal any) *field.Error {
 	if reflect.TypeOf(oldVal) != reflect.TypeOf(newVal) {
 		return field.Invalid(path, newVal, "unexpected error")

@@ -181,6 +181,11 @@ linters:
           - staticcheck
         text: 'SA1019: .* This (package|type) is deprecated and is going to be removed when support for v1beta1 will be dropped'
 
+      # Temporary exclusion until the remaining webhooks are migrated from ValidateImmutable to Immutable
+      - linters:
+          - staticcheck
+        text: 'SA1019: webhookutils.ValidateImmutable is deprecated: use Immutable, run through a Manager, instead.'
+
     paths:
       - zz_generated.*\.go$
       - .*conversion.*\.go$
