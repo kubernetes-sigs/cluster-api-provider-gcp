@@ -423,94 +423,34 @@ type testCase struct {
 	assert        func(ctx context.Context, t testCase) error
 }
 
+// newTestClusterScope builds a cluster scope around gcpCluster, which is the only thing
+// that differs between the scopes the tests below exercise.
+func newTestClusterScope(t *testing.T, gcpCluster *infrav1.GCPCluster) *scope.ClusterScope {
+	t.Helper()
+
+	clusterScope, err := scope.NewClusterScope(t.Context(), scope.ClusterScopeParams{
+		Client:     fake.NewClientBuilder().WithScheme(scheme.Scheme).Build(),
+		Cluster:    fakeCluster,
+		GCPCluster: gcpCluster,
+		GCPServices: scope.GCPServices{
+			Compute: &compute.Service{},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return clusterScope
+}
+
 func TestService_Reconcile(t *testing.T) {
-	fakec := fake.NewClientBuilder().
-		WithScheme(scheme.Scheme).
-		Build()
-
-	clusterScope, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPCluster,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	clusterScopeSharedVpc, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPClusterSharedVPC,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	clusterScopeUnmanagedFirewalls, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPClusterUnmanagedFirewalls,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	clusterScopeSharedVpcCustomFirewalls, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPClusterSharedVPCWithFirewallRules,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	clusterScopeSharedVpcNoRules, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPClusterSharedVPCNoRules,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	clusterScopeCustomFirewalls, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPClusterWithFirewallRules,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	clusterScopeCustomFirewallsUnmanaged, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPClusterWithFirewallRulesUnmanaged,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	clusterScope := newTestClusterScope(t, fakeGCPCluster)
+	clusterScopeSharedVpc := newTestClusterScope(t, fakeGCPClusterSharedVPC)
+	clusterScopeUnmanagedFirewalls := newTestClusterScope(t, fakeGCPClusterUnmanagedFirewalls)
+	clusterScopeSharedVpcCustomFirewalls := newTestClusterScope(t, fakeGCPClusterSharedVPCWithFirewallRules)
+	clusterScopeSharedVpcNoRules := newTestClusterScope(t, fakeGCPClusterSharedVPCNoRules)
+	clusterScopeCustomFirewalls := newTestClusterScope(t, fakeGCPClusterWithFirewallRules)
+	clusterScopeCustomFirewallsUnmanaged := newTestClusterScope(t, fakeGCPClusterWithFirewallRulesUnmanaged)
 
 	// The unmanaged scope only produces the single custom rule, which keeps the update
 	// assertions below unambiguous.
@@ -526,41 +466,9 @@ func TestService_Reconcile(t *testing.T) {
 
 	var driftedUpdates, matchingUpdates []*compute.Firewall
 
-	clusterScopeStaleRule, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPClusterWithStaleFirewallRule,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	clusterScopeUpgraded, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPClusterUpgraded,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	clusterScopeRecordedRule, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPClusterRecordedRule,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	clusterScopeStaleRule := newTestClusterScope(t, fakeGCPClusterWithStaleFirewallRule)
+	clusterScopeUpgraded := newTestClusterScope(t, fakeGCPClusterUpgraded)
+	clusterScopeRecordedRule := newTestClusterScope(t, fakeGCPClusterRecordedRule)
 
 	tests := []testCase{
 		{
@@ -840,7 +748,7 @@ func TestService_Reconcile(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.TODO()
+			ctx := t.Context()
 			s := New(tt.scope())
 			s.firewalls = tt.mockFirewalls
 			err := s.Reconcile(ctx)
@@ -860,57 +768,10 @@ func TestService_Reconcile(t *testing.T) {
 }
 
 func TestService_Delete(t *testing.T) {
-	fakec := fake.NewClientBuilder().
-		WithScheme(scheme.Scheme).
-		Build()
-
-	clusterScope, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPCluster,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	clusterScopeSharedVpc, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPClusterSharedVPC,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	clusterScopeSharedVpcNoRules, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPClusterSharedVPCNoRules,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	clusterScopeUpgradedDelete, err := scope.NewClusterScope(context.TODO(), scope.ClusterScopeParams{
-		Client:     fakec,
-		Cluster:    fakeCluster,
-		GCPCluster: fakeGCPClusterUpgradedDelete,
-		GCPServices: scope.GCPServices{
-			Compute: &compute.Service{},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	clusterScope := newTestClusterScope(t, fakeGCPCluster)
+	clusterScopeSharedVpc := newTestClusterScope(t, fakeGCPClusterSharedVPC)
+	clusterScopeSharedVpcNoRules := newTestClusterScope(t, fakeGCPClusterSharedVPCNoRules)
+	clusterScopeUpgradedDelete := newTestClusterScope(t, fakeGCPClusterUpgradedDelete)
 
 	tests := []testCase{
 		{
@@ -981,7 +842,7 @@ func TestService_Delete(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.TODO()
+			ctx := t.Context()
 			s := New(tt.scope())
 			s.firewalls = tt.mockFirewalls
 			err := s.Delete(ctx)
