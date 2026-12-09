@@ -22,24 +22,30 @@ import (
 	"testing"
 
 	. "github.com/onsi/gomega"
+	admissionv1 "k8s.io/api/admission/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/operation"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
 
 type fakeStage struct {
-	changed   bool
-	result    Result
-	runCalled bool
+	changed        bool
+	result         Result
+	runCalled      bool
+	opTypeReceived *operation.Type
 }
 
 func (f *fakeStage) Changed() bool {
 	return f.changed
 }
 
-func (f *fakeStage) Run(_ context.Context, _ operation.Operation) Result {
+func (f *fakeStage) Run(_ context.Context, op operation.Operation) Result {
 	f.runCalled = true
+	f.opTypeReceived = new(op.Type)
 	return f.result
 }
 
@@ -56,7 +62,7 @@ func TestAllErrorsAtOnce(t *testing.T) {
 		Field: "bar",
 	}
 
-	manager := NewManager(operation.Operation{Type: operation.Update}, schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "GCPClusterTemplate"}, "my-cluster-template")
+	manager := NewManager(t.Context(), operation.Operation{Type: operation.Update}, schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "GCPClusterTemplate"}, &corev1.ConfigMap{})
 	_, err := manager.Run(
 		t.Context(), &fakeStage{
 			changed: true,
@@ -85,7 +91,7 @@ func TestWarningsWithAnError(t *testing.T) {
 		Field: "foo",
 	}
 
-	manager := NewManager(operation.Operation{Type: operation.Update}, schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "GCPClusterTemplate"}, "my-cluster-template")
+	manager := NewManager(t.Context(), operation.Operation{Type: operation.Update}, schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "GCPClusterTemplate"}, &corev1.ConfigMap{})
 	warns, err := manager.Run(
 		t.Context(), &fakeStage{
 			changed: true,
@@ -112,7 +118,7 @@ func TestWarningsWithAnError(t *testing.T) {
 func TestCleanRunReturnsNil(t *testing.T) {
 	g := NewWithT(t)
 
-	manager := NewManager(operation.Operation{Type: operation.Update}, schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "GCPClusterTemplate"}, "my-cluster-template")
+	manager := NewManager(t.Context(), operation.Operation{Type: operation.Update}, schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "GCPClusterTemplate"}, &corev1.ConfigMap{})
 	warns, err := manager.Run(
 		t.Context(), &fakeStage{
 			changed: true,
@@ -161,12 +167,77 @@ func TestCreateVersusUpdateSemantics(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			g := NewWithT(t)
-			manager := NewManager(operation.Operation{Type: test.operationType}, schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "GCPClusterTemplate"}, "my-cluster-template")
+			manager := NewManager(t.Context(), operation.Operation{Type: test.operationType}, schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "GCPClusterTemplate"}, &corev1.ConfigMap{})
 			fake := fakeStage{
 				changed: test.changed,
 			}
 			_, _ = manager.Run(t.Context(), &fake)
 			g.Expect(fake.runCalled).To(Equal(test.runs))
+		})
+	}
+}
+
+func TestDryRun(t *testing.T) {
+	tests := []struct {
+		name                string
+		topologyAnnotation  bool
+		dryRun              bool
+		requestInContext    bool
+		wantedRuns          bool
+		wantedOperationType *operation.Type
+	}{
+		{
+			name:                "dry-run with annotation runs stage and opType is Create",
+			requestInContext:    true,
+			topologyAnnotation:  true,
+			dryRun:              true,
+			wantedRuns:          true,
+			wantedOperationType: new(operation.Create),
+		},
+		{
+			name:               "dry-run without annotation skips",
+			requestInContext:   true,
+			topologyAnnotation: false,
+			dryRun:             true,
+			wantedRuns:         false,
+		},
+		{
+			name:               "annotation without dry-run skips",
+			requestInContext:   true,
+			topologyAnnotation: true,
+			dryRun:             false,
+			wantedRuns:         false,
+		},
+		{
+			name:               "no request in context skips",
+			requestInContext:   false,
+			topologyAnnotation: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			g := NewWithT(t)
+			ctx := admission.NewContextWithRequest(t.Context(), admission.Request{
+				AdmissionRequest: admissionv1.AdmissionRequest{
+					DryRun: &test.dryRun,
+				},
+			})
+			if !test.requestInContext {
+				ctx = t.Context()
+			}
+			cm := corev1.ConfigMap{}
+			if test.topologyAnnotation {
+				cm.Annotations = map[string]string{
+					clusterv1.TopologyDryRunAnnotation: "true",
+				}
+			}
+			manager := NewManager(ctx, operation.Operation{
+				Type: operation.Update,
+			}, schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "GCPClusterTemplate"}, &cm)
+			stage := fakeStage{}
+			_, _ = manager.Run(ctx, &stage)
+			g.Expect(stage.runCalled).To(Equal(test.wantedRuns))
+			g.Expect(stage.opTypeReceived).To(Equal(test.wantedOperationType))
 		})
 	}
 }

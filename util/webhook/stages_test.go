@@ -17,20 +17,21 @@
 package webhook
 
 import (
-	"errors"
 	"testing"
 
 	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/operation"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	"sigs.k8s.io/cluster-api-provider-gcp/util/webhook/webhooktest"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
 
 func runStageThroughManager(t *testing.T, stage Stage, opType operation.Type) (admission.Warnings, error) {
 	t.Helper()
-	manager := NewManager(operation.Operation{Type: opType}, schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "GCPClusterTemplate"}, "my-cluster-template")
+	manager := NewManager(t.Context(), operation.Operation{Type: opType}, schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "GCPClusterTemplate"}, &corev1.ConfigMap{})
 	return manager.Run(t.Context(), stage)
 }
 
@@ -63,13 +64,6 @@ func (v *fakeWithValidate) Validate() error {
 		}, "bash", nil)
 	}
 	return nil
-}
-
-func validateInvalidError(g *WithT, err error, path string) {
-	g.Expect(apierrors.IsInvalid(err)).To(BeTrue())
-	statusError, ok := errors.AsType[*apierrors.StatusError](err)
-	g.Expect(ok).To(BeTrue())
-	g.Expect(statusError.Status().Details.Causes).To(ConsistOf(HaveField("Field", path)))
 }
 
 func TestImmutable(t *testing.T) {
@@ -115,7 +109,7 @@ func TestImmutable(t *testing.T) {
 			if tt.wantedErrPath == "" {
 				g.Expect(err).To(Not(HaveOccurred()))
 			} else {
-				validateInvalidError(g, err, tt.wantedErrPath)
+				webhooktest.ExpectInvalid(g, err, tt.wantedErrPath)
 			}
 		})
 	}
@@ -126,7 +120,7 @@ func TestImmutable_Pointer(t *testing.T) {
 	// Changing a pointer fails
 	stage := Immutable(field.NewPath("Bar"), fakeObjectWithPointer{Bar: new("a")}, fakeObjectWithPointer{Bar: new("b")})
 	_, err := runStageThroughManager(t, stage, operation.Update)
-	validateInvalidError(g, err, "Bar")
+	webhooktest.ExpectInvalid(g, err, "Bar")
 	// Distinct addresses with equal contents are unchanged
 	stage = Immutable(field.NewPath("Bar"), fakeObjectWithPointer{Bar: new("a")}, fakeObjectWithPointer{Bar: new("a")})
 	_, err = runStageThroughManager(t, stage, operation.Update)
@@ -134,7 +128,7 @@ func TestImmutable_Pointer(t *testing.T) {
 	// nil -> set fails
 	stage = Immutable(field.NewPath("Bar"), fakeObjectWithPointer{Bar: nil}, fakeObjectWithPointer{Bar: new("a")})
 	_, err = runStageThroughManager(t, stage, operation.Update)
-	validateInvalidError(g, err, "Bar")
+	webhooktest.ExpectInvalid(g, err, "Bar")
 }
 
 func TestImmutable_NilVersusEmptySlice(t *testing.T) {
@@ -150,7 +144,7 @@ func TestImmutable_NilVersusEmptySlice(t *testing.T) {
 	// slice -> a different slice fails
 	stage = Immutable(field.NewPath("Boom"), fakeObjectWithSlice{Boom: []string{"a", "b", "c"}}, fakeObjectWithSlice{Boom: []string{"c"}})
 	_, err = runStageThroughManager(t, stage, operation.Update)
-	validateInvalidError(g, err, "Boom")
+	webhooktest.ExpectInvalid(g, err, "Boom")
 }
 
 func TestNoUnsetPointer(t *testing.T) {
@@ -254,7 +248,7 @@ func TestWholeSpecImmutable(t *testing.T) {
 			if !tt.wantErr {
 				g.Expect(err).To(Not(HaveOccurred()))
 			} else {
-				validateInvalidError(g, err, "spec")
+				webhooktest.ExpectInvalid(g, err, "spec")
 			}
 		})
 	}
@@ -319,7 +313,7 @@ func TestUnsetWhen(t *testing.T) {
 			if !tt.wantErr {
 				g.Expect(err).To(Not(HaveOccurred()))
 			} else {
-				validateInvalidError(g, err, "spec")
+				webhooktest.ExpectInvalid(g, err, "spec")
 			}
 		})
 	}
@@ -364,7 +358,7 @@ func TestValid(t *testing.T) {
 			if tt.wantErrPath == "" {
 				g.Expect(err).To(Not(HaveOccurred()))
 			} else {
-				validateInvalidError(g, err, "Name")
+				webhooktest.ExpectInvalid(g, err, "Name")
 			}
 		})
 	}

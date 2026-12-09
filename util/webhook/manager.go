@@ -24,6 +24,8 @@ import (
 	"k8s.io/apimachinery/pkg/api/operation"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	"sigs.k8s.io/cluster-api/util/topology"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
 
@@ -79,20 +81,32 @@ type Manager struct {
 	op        operation.Operation
 	groupKind schema.GroupKind
 	name      string
+	dryRun    bool
 }
 
 // NewManager is the constructor for Manager
-func NewManager(op operation.Operation, gk schema.GroupKind, name string) *Manager {
-	return &Manager{op, gk, name}
+func NewManager(ctx context.Context, op operation.Operation, gk schema.GroupKind, obj client.Object) *Manager {
+	dryRunReq := false
+	req, err := admission.RequestFromContext(ctx)
+	// Only check the request if we succeeded in pulling it out of the context. Otherwise, use the default false value.
+	if err == nil {
+		dryRunReq = topology.IsDryRunRequest(req, obj)
+	}
+	dryRun := op.Type == operation.Update && dryRunReq
+	return &Manager{op, gk, obj.GetName(), dryRun}
 }
 
 // Run runs the set of stages using the data contained in the Manager struct to produce an outcome as to whether the
 // webhook is accepted or rejected.
 func (m *Manager) Run(ctx context.Context, stages ...Stage) (admission.Warnings, error) {
 	res := Result{}
+	op := m.op
+	if m.dryRun {
+		op.Type = operation.Create
+	}
 	for _, stage := range stages {
-		if m.op.Type == operation.Create || stage.Changed() {
-			res.merge(stage.Run(ctx, m.op))
+		if op.Type == operation.Create || stage.Changed() {
+			res.merge(stage.Run(ctx, op))
 		}
 	}
 
