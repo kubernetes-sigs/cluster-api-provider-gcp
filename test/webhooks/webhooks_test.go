@@ -134,7 +134,7 @@ var _ = Describe("Webhook Dry Run Tests", func() {
 			mutate: func(obj client.Object) {
 				obj.(*infrav1.GCPClusterTemplate).Spec.Template.Spec.Project = "my-new-proj"
 			},
-			errorMatcher: MatchError(apierrors.IsBadRequest, "be a BadRequest (400)"),
+			errorMatcher: MatchError(apierrors.IsInvalid, "be Invalid (422)"),
 		}),
 		Entry("GCPManagedClusterTemplate", dryRunTestEntry{
 			name: "GCPManagedClusterTemplate",
@@ -157,7 +157,7 @@ var _ = Describe("Webhook Dry Run Tests", func() {
 			mutate: func(obj client.Object) {
 				obj.(*expinfrav1.GCPManagedClusterTemplate).Spec.Template.Spec.Project = "my-new-proj"
 			},
-			errorMatcher: MatchError(apierrors.IsBadRequest, "be a BadRequest (400)"),
+			errorMatcher: MatchError(apierrors.IsInvalid, "be Invalid (422)"),
 		}),
 		Entry("GCPMachineTemplate", dryRunTestEntry{
 			name: "GCPMachineTemplate",
