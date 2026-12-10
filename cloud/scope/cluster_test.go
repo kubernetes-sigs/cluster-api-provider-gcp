@@ -29,6 +29,7 @@ import (
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 	infrav1 "sigs.k8s.io/cluster-api-provider-gcp/api/v1beta1"
 )
 
@@ -136,6 +137,80 @@ func TestClusterScope_CloseClients(t *testing.T) {
 			g.Expect(s.CloseClients()).To(Succeed())
 			g.Expect(s.CloseClients()).To(Succeed())
 			g.Expect(closes).To(Equal(tt.wantCloses))
+		})
+	}
+}
+
+// TestClusterScope_FirewallRulesSpecSharedVPC covers the default rules of a shared VPC
+// cluster being left to the host project. The rules are created in the host project
+// (see the firewalls service), where the default rules are managed by whoever owns the
+// shared network, so DefaultRulesManagement is ignored there and only the rules the
+// user asked for are reconciled.
+func TestClusterScope_FirewallRulesSpecSharedVPC(t *testing.T) {
+	userRule := infrav1.FirewallRule{
+		Name:      "my-rule",
+		Direction: infrav1.FirewallRuleDirectionIngress,
+		Priority:  1000,
+		Allowed: []infrav1.FirewallDescriptor{
+			{IPProtocol: infrav1.FirewallProtocolTCP, Ports: []string{"443"}},
+		},
+	}
+
+	tests := []struct {
+		name        string
+		hostProject *string
+		management  infrav1.RulesManagementPolicy
+		wantedRules []string
+	}{
+		{
+			name:        "own VPC keeps the managed default rules",
+			management:  infrav1.RulesManagementManaged,
+			wantedRules: []string{"allow-test-cluster-healthchecks", "allow-test-cluster-cluster", "test-cluster-my-rule"},
+		},
+		{
+			name:        "shared VPC drops the default rules",
+			hostProject: ptr.To("host-project"),
+			management:  infrav1.RulesManagementManaged,
+			wantedRules: []string{"test-cluster-my-rule"},
+		},
+		{
+			name:        "shared VPC keeps dropping them when unmanaged",
+			hostProject: ptr.To("host-project"),
+			management:  infrav1.RulesManagementUnmanaged,
+			wantedRules: []string{"test-cluster-my-rule"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &ClusterScope{
+				Cluster: &clusterv1.Cluster{
+					ObjectMeta: metav1.ObjectMeta{
+						Name: "test-cluster",
+					},
+				},
+				GCPCluster: &infrav1.GCPCluster{
+					Spec: infrav1.GCPClusterSpec{
+						Project: "service-project",
+						Network: infrav1.NetworkSpec{
+							HostProject: tt.hostProject,
+							Firewall: infrav1.FirewallSpec{
+								DefaultRulesManagement: tt.management,
+								FirewallRules:          []infrav1.FirewallRule{userRule},
+							},
+						},
+					},
+				},
+			}
+
+			g := NewWithT(t)
+			specs, err := s.FirewallRulesSpec()
+			g.Expect(err).NotTo(HaveOccurred())
+
+			names := make([]string, 0, len(specs))
+			for _, spec := range specs {
+				names = append(names, spec.Name)
+			}
+			g.Expect(names).To(Equal(tt.wantedRules))
 		})
 	}
 }
