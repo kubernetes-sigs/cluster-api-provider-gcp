@@ -40,5 +40,6 @@
     - [Setup CAPG Tutorial](./developers/setup-tutorial.md)
     - [Running CAPG Locally](./developers/running-locally.md)
     - [Testing CAPG](./developers/testing.md)
+    - [Writing Webhooks](./developers/webhooks.md)
     - [Try unreleased changes with Nightly Builds](./developers/nightly-builds.md)
 - [Roadmap](./roadmap.md)
