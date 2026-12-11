@@ -33,6 +33,7 @@
     - [Machine Locations](./topics/machine-locations.md)
     - [Monitoring](./topics/monitoring.md)
     - [Preemptible VMs](./topics/preemptible-vms.md)
+- [API Reference](./reference/api-reference.md)
 - [Developer Guide](./developers/index.md)
     - [Contributing Guidelines](./developers/contributing.md)
     - [Repository Orientation](./developers/orientation.md)
