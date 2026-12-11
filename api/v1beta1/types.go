@@ -416,6 +416,73 @@ type LoadBalancerSpec struct {
 	// InternalLoadBalancer is the configuration for an Internal Passthrough Network Load Balancer.
 	// +optional
 	InternalLoadBalancer *LoadBalancer `json:"internalLoadBalancer,omitempty"`
+
+	// HealthCheck defines health check configuration for the load balancer.
+	// This configuration applies to health checks for both the external and
+	// internal load balancers. The health check always probes the load balancer
+	// backend port, which is configured via network.loadBalancerBackendPort and
+	// defaults to 6443.
+	// +optional
+	HealthCheck *LoadBalancerHealthCheck `json:"healthCheck,omitempty"`
+}
+
+// HealthCheckProtocol defines the protocol used to probe the API server
+// backends.
+// +kubebuilder:validation:Enum=HTTPS;TCP
+type HealthCheckProtocol string
+
+const (
+	// HealthCheckProtocolHTTPS probes the API server with an HTTPS request. This
+	// is the default and requires the API server to serve the configured request
+	// path to unauthenticated clients.
+	HealthCheckProtocolHTTPS = HealthCheckProtocol("HTTPS")
+
+	// HealthCheckProtocolTCP probes the API server by establishing a TCP
+	// connection. Use this for Kubernetes distributions that do not allow
+	// anonymous requests to the API server health endpoints.
+	HealthCheckProtocolTCP = HealthCheckProtocol("TCP")
+)
+
+// LoadBalancerHealthCheck defines the configuration for the health check
+// used by the API server load balancer(s).
+// +kubebuilder:validation:XValidation:rule="self.timeoutSec <= self.checkIntervalSec",message="timeoutSec must be less than or equal to checkIntervalSec"
+// +kubebuilder:validation:XValidation:rule="!has(self.requestPath) || self.protocol == 'HTTPS'",message="requestPath may only be set when protocol is HTTPS"
+type LoadBalancerHealthCheck struct {
+	// Protocol is the protocol used to probe the API server backends.
+	// Supported values are HTTPS and TCP. Defaults to HTTPS.
+	// +kubebuilder:default=HTTPS
+	// +optional
+	Protocol *HealthCheckProtocol `json:"protocol,omitempty"`
+
+	// RequestPath is the request path of the HTTPS health check request.
+	// May only be set when protocol is HTTPS. Defaults to /readyz.
+	// +kubebuilder:validation:MaxLength=1024
+	// +kubebuilder:validation:Pattern=`^/.*$`
+	// +optional
+	RequestPath *string `json:"requestPath,omitempty"`
+
+	// CheckIntervalSec is the time interval between health check probes, in seconds.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=300
+	CheckIntervalSec int64 `json:"checkIntervalSec"`
+
+	// TimeoutSec is the maximum time to wait for a health check response, in seconds.
+	// Must be less than or equal to checkIntervalSec.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=300
+	TimeoutSec int64 `json:"timeoutSec"`
+
+	// HealthyThreshold is the number of consecutive successful health checks
+	// before an unhealthy instance is marked healthy.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=10
+	HealthyThreshold int64 `json:"healthyThreshold"`
+
+	// UnhealthyThreshold is the number of consecutive failed health checks
+	// before a healthy instance is marked unhealthy.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=10
+	UnhealthyThreshold int64 `json:"unhealthyThreshold"`
 }
 
 // SubnetSpec configures an GCP Subnet.
