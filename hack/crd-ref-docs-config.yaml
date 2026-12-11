@@ -1,0 +1,27 @@
+# Configuration for crd-ref-docs (https://github.com/elastic/crd-ref-docs).
+# `make generate-crd-docs` adds render.kubernetesVersion from the Kubernetes
+# version this repo builds against, so it is not set here.
+
+processor:
+  ignoreTypes:
+    - "List$"
+    # Internal helpers in api/v1beta1/labels.go, not part of any CRD.
+    - '\.BuildParams$'
+    - '\.ResourceLifecycle$'
+  ignoreFields:
+    - "TypeMeta$"
+render:
+  knownTypes:
+    - name: APIEndpoint
+      package: sigs.k8s.io/cluster-api/api/core/v1beta1
+      # The bootstrap group's APIEndpoint comes first on CAPI's page, hence -1.
+      link: https://cluster-api.sigs.k8s.io/reference/api/crd-api-reference-v1beta1.html#apiendpoint-1
+    - name: Conditions
+      package: sigs.k8s.io/cluster-api/api/core/v1beta1
+      link: https://cluster-api.sigs.k8s.io/reference/api/crd-api-reference-v1beta1.html#conditions
+    - name: FailureDomains
+      package: sigs.k8s.io/cluster-api/api/core/v1beta1
+      link: https://cluster-api.sigs.k8s.io/reference/api/crd-api-reference-v1beta1.html#failuredomains
+    - name: ObjectMeta
+      package: sigs.k8s.io/cluster-api/api/core/v1beta1
+      link: https://cluster-api.sigs.k8s.io/reference/api/crd-api-reference-v1beta1.html#objectmeta
