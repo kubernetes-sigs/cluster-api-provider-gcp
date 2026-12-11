@@ -401,6 +401,11 @@ func (s *ManagedMachinePoolScope) NodePoolLocation() string {
 	return fmt.Sprintf("projects/%s/locations/%s/clusters/%s", s.GCPManagedControlPlane.Spec.Project, s.Location(), s.GCPManagedControlPlane.Spec.ClusterName)
 }
 
+// Parent returns the parent (project & location) of the node pool.
+func (s *ManagedMachinePoolScope) Parent() string {
+	return fmt.Sprintf("projects/%s/locations/%s", s.GCPManagedControlPlane.Spec.Project, s.Location())
+}
+
 // NodePoolFullName returns the full name of the node pool.
 func (s *ManagedMachinePoolScope) NodePoolFullName() string {
 	return fmt.Sprintf("%s/nodePools/%s", s.NodePoolLocation(), s.NodePoolName())

@@ -21,7 +21,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/googleapis/gax-go/v2/apierror"
 	"github.com/pkg/errors"
+	"google.golang.org/grpc/codes"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -204,6 +206,13 @@ func (r *GCPManagedControlPlaneReconciler) reconcile(ctx context.Context, manage
 	for name, rec := range reconcilers {
 		res, err := rec.Reconcile(ctx)
 		if err != nil {
+			var e *apierror.APIError
+			if ok := errors.As(err, &e); ok {
+				if e.GRPCStatus().Code() == codes.FailedPrecondition {
+					log.Info("Cannot perform update while another operation is running, requeuing", "reconciler", name)
+					return ctrl.Result{RequeueAfter: reconciler.DefaultRetryTime}, nil
+				}
+			}
 			log.Error(err, "Reconcile error", "reconciler", name)
 			r.Recorder.Eventf(managedControlPlaneScope.GCPManagedControlPlane, corev1.EventTypeWarning, "GCPManagedControlPlaneReconcile", "Reconcile error - %v", err)
 			return ctrl.Result{}, err
@@ -228,6 +237,13 @@ func (r *GCPManagedControlPlaneReconciler) reconcileDelete(ctx context.Context, 
 	for name, rec := range reconcilers {
 		res, err := rec.Delete(ctx)
 		if err != nil {
+			var e *apierror.APIError
+			if ok := errors.As(err, &e); ok {
+				if e.GRPCStatus().Code() == codes.FailedPrecondition {
+					log.Info("Cannot perform delete while another operation is running, requeuing", "reconciler", name)
+					return ctrl.Result{RequeueAfter: reconciler.DefaultRetryTime}, nil
+				}
+			}
 			log.Error(err, "Reconcile error", "reconciler", name)
 			r.Recorder.Eventf(managedControlPlaneScope.GCPManagedControlPlane, corev1.EventTypeWarning, "GCPManagedControlPlaneReconcile", "Reconcile error - %v", err)
 			return ctrl.Result{}, err
