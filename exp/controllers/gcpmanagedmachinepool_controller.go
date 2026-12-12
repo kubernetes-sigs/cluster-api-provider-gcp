@@ -35,6 +35,7 @@ import (
 	"sigs.k8s.io/cluster-api/util/annotations"
 	v1beta1conditions "sigs.k8s.io/cluster-api/util/deprecated/v1beta1/conditions"
 	v1beta2conditions "sigs.k8s.io/cluster-api/util/deprecated/v1beta1/conditions/v1beta2"
+	v1beta1patch "sigs.k8s.io/cluster-api/util/deprecated/v1beta1/patch"
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -264,6 +265,17 @@ func (r *GCPManagedMachinePoolReconciler) Reconcile(ctx context.Context, req ctr
 
 	if !gcpManagedControlPlane.Status.Ready {
 		log.Info("Control plane is not ready yet")
+
+		// The scope is only created below, after this check, so its deferred
+		// Close() cannot persist these conditions. Patch them explicitly
+		// instead of building the scope (and its GCP clients) just to wait.
+		// The patch helper must be created before the conditions are set so
+		// it can diff against the fetched object.
+		patchHelper, err := v1beta1patch.NewHelper(gcpManagedMachinePool, r.Client)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("failed to create patch helper for GCPManagedMachinePool: %w", err)
+		}
+
 		v1beta2conditions.Set(gcpManagedMachinePool, metav1.Condition{
 			Type:   infrav1exp.GCPManagedMachinePoolReadyCondition,
 			Status: metav1.ConditionFalse,
@@ -275,6 +287,26 @@ func (r *GCPManagedMachinePoolReconciler) Reconcile(ctx context.Context, req ctr
 			Reason: infrav1exp.WaitingForGKEControlPlaneReason,
 		})
 		v1beta1conditions.MarkFalse(gcpManagedMachinePool, infrav1exp.GKEMachinePoolReadyCondition, infrav1exp.WaitingForGKEControlPlaneReason, clusterv1beta1.ConditionSeverityInfo, "")
+
+		// Owned conditions mirror ManagedMachinePoolScope.PatchObject, plus
+		// the Ready condition set above.
+		if err := patchHelper.Patch(ctx, gcpManagedMachinePool,
+			v1beta1patch.WithOwnedConditions{Conditions: []clusterv1beta1.ConditionType{
+				infrav1exp.GKEMachinePoolReadyCondition,
+				infrav1exp.GKEMachinePoolCreatingCondition,
+				infrav1exp.GKEMachinePoolUpdatingCondition,
+				infrav1exp.GKEMachinePoolDeletingCondition,
+			}},
+			v1beta1patch.WithOwnedV1Beta2Conditions{Conditions: []string{
+				infrav1exp.GCPManagedMachinePoolReadyCondition,
+				infrav1exp.GCPManagedMachinePoolGKEMachinePoolReadyCondition,
+				infrav1exp.GCPManagedMachinePoolGKEMachinePoolCreatingCondition,
+				infrav1exp.GCPManagedMachinePoolGKEMachinePoolUpdatingCondition,
+				infrav1exp.GCPManagedMachinePoolGKEMachinePoolDeletingCondition,
+			}},
+		); err != nil {
+			return ctrl.Result{}, fmt.Errorf("failed to patch GCPManagedMachinePool conditions: %w", err)
+		}
 
 		return ctrl.Result{}, nil
 	}
