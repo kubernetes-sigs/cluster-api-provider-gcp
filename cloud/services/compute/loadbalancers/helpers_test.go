@@ -36,7 +36,7 @@ func TestGetExternalLoadBalancerName(t *testing.T) {
 			name: "returns custom name when set",
 			lbSpec: infrav1.LoadBalancerSpec{
 				ExternalLoadBalancerConfig: &infrav1.ExternalLoadBalancer{
-					LoadBalancerCommon: infrav1.LoadBalancerCommon{Name: ptr.To[string]("custom-external-lb")},
+					Name: ptr.To[string]("custom-external-lb"),
 				},
 			},
 			want: "custom-external-lb",
@@ -77,7 +77,7 @@ func TestGetInternalLoadBalancerName(t *testing.T) {
 			name: "returns custom name when set",
 			lbSpec: infrav1.LoadBalancerSpec{
 				InternalLoadBalancer: &infrav1.LoadBalancer{
-					LoadBalancerCommon: infrav1.LoadBalancerCommon{Name: ptr.To[string]("custom-internal-lb")},
+					Name: ptr.To[string]("custom-internal-lb"),
 				},
 			},
 			want: "custom-internal-lb",

@@ -990,7 +990,7 @@ func TestService_createOrGetAddress(t *testing.T) {
 			}
 			if tt.staticIP != "" {
 				clusterScope.GCPCluster.Spec.LoadBalancer.ExternalLoadBalancerConfig = &infrav1.ExternalLoadBalancer{
-					LoadBalancerCommon: infrav1.LoadBalancerCommon{IPAddress: ptr.To(tt.staticIP)},
+					IPAddress: ptr.To(tt.staticIP),
 				}
 			}
 			s := New(tt.scope(clusterScope))
@@ -1061,7 +1061,7 @@ func TestService_createOrGetRegionalAddress(t *testing.T) {
 			}
 			if tt.staticIP != "" {
 				clusterScope.GCPCluster.Spec.LoadBalancer.ExternalLoadBalancerConfig = &infrav1.ExternalLoadBalancer{
-					LoadBalancerCommon: infrav1.LoadBalancerCommon{IPAddress: ptr.To(tt.staticIP)},
+					IPAddress: ptr.To(tt.staticIP),
 				}
 			}
 			s := New(tt.scope(clusterScope))
@@ -1155,7 +1155,7 @@ func TestService_createOrGetInternalAddress(t *testing.T) {
 				s.GCPCluster.Spec.LoadBalancer = infrav1.LoadBalancerSpec{
 					LoadBalancerType: &lbTypeInternal,
 					InternalLoadBalancer: &infrav1.LoadBalancer{
-						LoadBalancerCommon: infrav1.LoadBalancerCommon{IPAddress: ptr.To("10.0.0.10")},
+						IPAddress: ptr.To("10.0.0.10"),
 					},
 				}
 				return s
@@ -1179,7 +1179,7 @@ func TestService_createOrGetInternalAddress(t *testing.T) {
 				s.GCPCluster.Spec.LoadBalancer = infrav1.LoadBalancerSpec{
 					LoadBalancerType: &lbTypeInternal,
 					InternalLoadBalancer: &infrav1.LoadBalancer{
-						LoadBalancerCommon: infrav1.LoadBalancerCommon{IPAddress: ptr.To("10.0.0.10")},
+						IPAddress: ptr.To("10.0.0.10"),
 					},
 				}
 
