@@ -50,7 +50,7 @@ func TestGCPCluster_ValidateCreate(t *testing.T) {
 					LoadBalancer: infrav1.LoadBalancerSpec{
 						LoadBalancerType: ptr.To(infrav1.Internal),
 						ExternalLoadBalancerConfig: &infrav1.ExternalLoadBalancer{
-							LoadBalancerCommon: infrav1.LoadBalancerCommon{Name: ptr.To("ignored")},
+							Name: ptr.To("ignored"),
 						},
 					},
 				},
@@ -98,7 +98,7 @@ func TestGCPCluster_ValidateCreate(t *testing.T) {
 					LoadBalancer: infrav1.LoadBalancerSpec{
 						LoadBalancerType: ptr.To(infrav1.External),
 						ExternalLoadBalancerConfig: &infrav1.ExternalLoadBalancer{
-							LoadBalancerCommon: infrav1.LoadBalancerCommon{Name: ptr.To("custom-lb")},
+							Name: ptr.To("custom-lb"),
 						},
 					},
 				},
@@ -334,7 +334,7 @@ func TestGCPCluster_ValidateUpdate(t *testing.T) {
 					LoadBalancer: infrav1.LoadBalancerSpec{
 						LoadBalancerType: ptr.To(infrav1.Internal),
 						ExternalLoadBalancerConfig: &infrav1.ExternalLoadBalancer{
-							LoadBalancerCommon: infrav1.LoadBalancerCommon{Name: ptr.To("ignored")},
+							Name: ptr.To("ignored"),
 						},
 					},
 				},
@@ -345,7 +345,7 @@ func TestGCPCluster_ValidateUpdate(t *testing.T) {
 					LoadBalancer: infrav1.LoadBalancerSpec{
 						LoadBalancerType: ptr.To(infrav1.Internal),
 						ExternalLoadBalancerConfig: &infrav1.ExternalLoadBalancer{
-							LoadBalancerCommon: infrav1.LoadBalancerCommon{Name: ptr.To("ignored")},
+							Name: ptr.To("ignored"),
 						},
 					},
 				},
@@ -671,7 +671,7 @@ func TestGCPCluster_ValidateUpdate_RegionalLoadBalancerGateDisabled(t *testing.T
 			LoadBalancer: infrav1.LoadBalancerSpec{
 				LoadBalancerType: ptr.To(infrav1.RegionalExternal),
 				ExternalLoadBalancerConfig: &infrav1.ExternalLoadBalancer{
-					LoadBalancerCommon: infrav1.LoadBalancerCommon{Name: ptr.To("custom-lb")},
+					Name: ptr.To("custom-lb"),
 				},
 			},
 		},
@@ -710,7 +710,7 @@ func TestValidateLoadBalancerSpec(t *testing.T) {
 			spec: infrav1.LoadBalancerSpec{
 				LoadBalancerType: ptr.To(infrav1.Internal),
 				ExternalLoadBalancerConfig: &infrav1.ExternalLoadBalancer{
-					LoadBalancerCommon: infrav1.LoadBalancerCommon{Name: ptr.To("ignored")},
+					Name: ptr.To("ignored"),
 				},
 			},
 			wantWarnings: 1,
@@ -720,7 +720,7 @@ func TestValidateLoadBalancerSpec(t *testing.T) {
 			spec: infrav1.LoadBalancerSpec{
 				LoadBalancerType: ptr.To(infrav1.External),
 				ExternalLoadBalancerConfig: &infrav1.ExternalLoadBalancer{
-					LoadBalancerCommon: infrav1.LoadBalancerCommon{Name: ptr.To("api-lb")},
+					Name: ptr.To("api-lb"),
 				},
 			},
 		},
@@ -729,7 +729,7 @@ func TestValidateLoadBalancerSpec(t *testing.T) {
 			spec: infrav1.LoadBalancerSpec{
 				LoadBalancerType: ptr.To(infrav1.RegionalExternal),
 				ExternalLoadBalancerConfig: &infrav1.ExternalLoadBalancer{
-					LoadBalancerCommon: infrav1.LoadBalancerCommon{Name: ptr.To("api-lb")},
+					Name: ptr.To("api-lb"),
 				},
 			},
 		},
@@ -738,7 +738,7 @@ func TestValidateLoadBalancerSpec(t *testing.T) {
 			spec: infrav1.LoadBalancerSpec{
 				LoadBalancerType: ptr.To(infrav1.InternalExternal),
 				ExternalLoadBalancerConfig: &infrav1.ExternalLoadBalancer{
-					LoadBalancerCommon: infrav1.LoadBalancerCommon{Name: ptr.To("api-lb")},
+					Name: ptr.To("api-lb"),
 				},
 			},
 		},
@@ -747,7 +747,7 @@ func TestValidateLoadBalancerSpec(t *testing.T) {
 			spec: infrav1.LoadBalancerSpec{
 				LoadBalancerType: ptr.To(infrav1.RegionalInternalExternal),
 				ExternalLoadBalancerConfig: &infrav1.ExternalLoadBalancer{
-					LoadBalancerCommon: infrav1.LoadBalancerCommon{Name: ptr.To("api-lb")},
+					Name: ptr.To("api-lb"),
 				},
 			},
 		},
