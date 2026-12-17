@@ -50,6 +50,8 @@ YQ_VER := v4.45.4
 KUSTOMIZE_VER := v4.5.7
 # Keep release-notes pinned here: adding it to hack/tools/go.mod changes many shared dependencies.
 RELEASE_NOTES_VER := v0.11.0
+# Keep crd-ref-docs pinned here: adding it to hack/tools/go.mod pulls in lots of unrelated dependencies.
+CRD_REF_DOCS_VER := v0.3.0
 # Keep kpromo pinned here: adding it to hack/tools/go.mod pulls in a large dependency graph.
 KPROMO_VER := 5ab0dbc74b0228c22a93d240596dff77464aee8f
 # Calico version for e2e tests and dev workflows.
@@ -139,6 +141,9 @@ RELEASE_NOTES := $(TOOLS_BIN_DIR)/$(RELEASE_NOTES_BIN)-$(RELEASE_NOTES_VER)
 
 KPROMO_BIN := kpromo
 KPROMO :=  $(TOOLS_BIN_DIR)/$(KPROMO_BIN)-$(KPROMO_VER)
+
+CRD_REF_DOCS_BIN := crd-ref-docs
+CRD_REF_DOCS := $(TOOLS_BIN_DIR)/$(CRD_REF_DOCS_BIN)-$(CRD_REF_DOCS_VER)
 
 # Define Docker related variables. Releases should modify and double check these vars.
 export GCP_PROJECT ?= $(shell gcloud config get-value project)
@@ -262,6 +267,8 @@ manager: ## Build manager binary.
 ## Tooling Binaries
 ## --------------------------------------
 
+.PHONY: $(CRD_REF_DOCS_BIN)
+$(CRD_REF_DOCS_BIN): $(CRD_REF_DOCS) ## Build a local copy of crd-ref-docs
 
 .PHONY: $(KPROMO_BIN)
 $(KPROMO_BIN): $(KPROMO) ## Build a local copy of kpromo
@@ -289,6 +296,9 @@ $(SETUP_ENVTEST): $(TOOLS_DIR)/go.mod # Build setup-envtest from tools folder.
 
 $(GO_APIDIFF):
 	GOBIN=$(TOOLS_BIN_DIR) $(GO_INSTALL) github.com/joelanford/go-apidiff $(GO_APIDIFF_BIN) $(GO_APIDIFF_VER)
+
+$(CRD_REF_DOCS):
+	GOBIN=$(TOOLS_BIN_DIR) $(GO_INSTALL) github.com/elastic/crd-ref-docs $(CRD_REF_DOCS_BIN) $(CRD_REF_DOCS_VER)
 
 $(KPROMO):
 	GOBIN=$(TOOLS_BIN_DIR) $(GO_INSTALL) sigs.k8s.io/promo-tools/v4/cmd/kpromo $(KPROMO_BIN) $(KPROMO_VER)
@@ -359,6 +369,7 @@ generate: ## Generate code
 	$(MAKE) generate-go
 	$(MAKE) generate-manifests
 	$(MAKE) generate-templates
+	$(MAKE) generate-crd-docs
 
 .PHONY: generate-doctoc
 generate-doctoc: ## Generate tables of contents for Markdown files with doctoc markers
@@ -395,6 +406,12 @@ generate-manifests: $(CONTROLLER_GEN) ## Generate manifests e.g. CRD, RBAC etc.
 		paths=./$(EXP_DIR)/bootstrap/gke/controllers/... \
 		output:rbac:dir=$(RBAC_ROOT) \
 		rbac:roleName=manager-role
+
+.PHONY: generate-crd-docs
+generate-crd-docs: $(CRD_REF_DOCS) $(YQ) ## Generate CRD reference documentation
+	@mkdir -p $(ROOT_DIR)/docs/book/src/reference
+	@KUBERNETES_MINOR=$(basename $(patsubst v%,%,$(KUBECTL_VER))) $(YQ) '.render.kubernetesVersion=strenv(KUBERNETES_MINOR)' $(ROOT_DIR)/hack/crd-ref-docs-config.yaml > $(TOOLS_BIN_DIR)/crd-ref-docs-config.yaml
+	@$(CRD_REF_DOCS) --source-path=$(ROOT_DIR) --config=$(TOOLS_BIN_DIR)/crd-ref-docs-config.yaml --renderer=markdown --output-path=$(ROOT_DIR)/docs/book/src/reference/api-reference.md
 
 .PHONY: generate-templates
 generate-templates: $(YQ)
