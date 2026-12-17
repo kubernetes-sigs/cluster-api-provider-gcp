@@ -28,6 +28,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/utils/ptr"
 	infrav1 "sigs.k8s.io/cluster-api-provider-gcp/api/v1beta1"
 	expinfrav1 "sigs.k8s.io/cluster-api-provider-gcp/exp/api/v1beta1"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
@@ -399,4 +400,115 @@ var _ = Describe("Webhook CEL Tests", func() {
 			Key:                    infrav1.ReservationKeyReservationName,
 		}, "spec.reservationAffinity", "not valid without using"),
 	)
+
+	DescribeTable("Load balancer health checks are properly dealt with", func(ctx context.Context, hc infrav1.LoadBalancerHealthCheck, errorField string, messageFragment string) {
+		cluster := infrav1.GCPCluster{
+			ObjectMeta: metav1.ObjectMeta{
+				GenerateName: "test-",
+				Namespace:    "default",
+			},
+			Spec: infrav1.GCPClusterSpec{
+				Project: "test-project",
+				Region:  "us-central1",
+				LoadBalancer: infrav1.LoadBalancerSpec{
+					HealthCheck: &hc,
+				},
+			},
+		}
+		expectedProtocol := ptr.Deref(hc.Protocol, infrav1.HealthCheckProtocolHTTPS)
+		err := k8sClient.Create(ctx, &cluster)
+		if errorField == "" {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cluster.Spec.LoadBalancer.HealthCheck.Protocol).To(Equal(ptr.To(expectedProtocol)))
+			return
+		}
+		Expect(apierrors.IsInvalid(err)).To(BeTrue(), "actual error was '%v'", err)
+		var causeErr *apierrors.StatusError
+		Expect(errors.As(err, &causeErr)).To(BeTrue())
+		Expect(causeErr.ErrStatus.Details.Causes).To(ContainElement(And(
+			HaveField("Field", errorField), HaveField("Message", ContainSubstring(messageFragment)))))
+	},
+		Entry("defaults are accepted", infrav1.LoadBalancerHealthCheck{
+			CheckIntervalSec:   5,
+			TimeoutSec:         5,
+			HealthyThreshold:   1,
+			UnhealthyThreshold: 6,
+		}, "", ""),
+		Entry("timeoutSec lower than checkIntervalSec is accepted", infrav1.LoadBalancerHealthCheck{
+			CheckIntervalSec:   5,
+			TimeoutSec:         2,
+			HealthyThreshold:   1,
+			UnhealthyThreshold: 6,
+		}, "", ""),
+		Entry("TCP protocol without requestPath is accepted", infrav1.LoadBalancerHealthCheck{
+			CheckIntervalSec:   5,
+			TimeoutSec:         5,
+			HealthyThreshold:   1,
+			UnhealthyThreshold: 6,
+			Protocol:           ptr.To(infrav1.HealthCheckProtocolTCP),
+		}, "", ""),
+		Entry("HTTPS protocol with custom requestPath is accepted", infrav1.LoadBalancerHealthCheck{
+			CheckIntervalSec:   5,
+			TimeoutSec:         5,
+			HealthyThreshold:   1,
+			UnhealthyThreshold: 6,
+			Protocol:           ptr.To(infrav1.HealthCheckProtocolHTTPS),
+			RequestPath:        ptr.To("/livez"),
+		}, "", ""),
+		Entry("unset protocol with custom requestPath is accepted, defaulting to HTTPS", infrav1.LoadBalancerHealthCheck{
+			CheckIntervalSec:   5,
+			TimeoutSec:         5,
+			HealthyThreshold:   1,
+			UnhealthyThreshold: 6,
+			RequestPath:        ptr.To("/livez"),
+		}, "", ""),
+		Entry("timeoutSec greater than checkIntervalSec is rejected", infrav1.LoadBalancerHealthCheck{
+			CheckIntervalSec:   2,
+			TimeoutSec:         5,
+			HealthyThreshold:   1,
+			UnhealthyThreshold: 6,
+		}, "spec.loadBalancer.healthCheck", "timeoutSec must be less than or equal to checkIntervalSec"),
+		Entry("requestPath with TCP protocol is rejected", infrav1.LoadBalancerHealthCheck{
+			CheckIntervalSec:   5,
+			TimeoutSec:         5,
+			HealthyThreshold:   1,
+			UnhealthyThreshold: 6,
+			Protocol:           ptr.To(infrav1.HealthCheckProtocolTCP),
+			RequestPath:        ptr.To("/readyz"),
+		}, "spec.loadBalancer.healthCheck", "requestPath may only be set when protocol is HTTPS"),
+		Entry("unsupported protocol is rejected", infrav1.LoadBalancerHealthCheck{
+			CheckIntervalSec:   5,
+			TimeoutSec:         5,
+			HealthyThreshold:   1,
+			UnhealthyThreshold: 6,
+			Protocol:           ptr.To(infrav1.HealthCheckProtocol("HTTP")),
+		}, "spec.loadBalancer.healthCheck.protocol", "Unsupported value"),
+	)
+
+	It("rejects an update to the load balancer health check", func(ctx context.Context) {
+		cluster := infrav1.GCPCluster{
+			ObjectMeta: metav1.ObjectMeta{
+				GenerateName: "test-",
+				Namespace:    "default",
+			},
+			Spec: infrav1.GCPClusterSpec{
+				Project: "test-project",
+				Region:  "us-central1",
+				LoadBalancer: infrav1.LoadBalancerSpec{
+					HealthCheck: &infrav1.LoadBalancerHealthCheck{
+						CheckIntervalSec:   5,
+						TimeoutSec:         5,
+						HealthyThreshold:   1,
+						UnhealthyThreshold: 6,
+					},
+				},
+			},
+		}
+		Expect(k8sClient.Create(ctx, &cluster)).To(Succeed())
+
+		cluster.Spec.LoadBalancer.HealthCheck.UnhealthyThreshold = 3
+		err := k8sClient.Update(ctx, &cluster)
+		Expect(apierrors.IsInvalid(err)).To(BeTrue(), "actual error was '%v'", err)
+		Expect(err.Error()).To(ContainSubstring("field is immutable"))
+	})
 })

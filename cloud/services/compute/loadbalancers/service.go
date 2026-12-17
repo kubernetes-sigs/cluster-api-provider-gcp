@@ -83,7 +83,8 @@ type Scope interface {
 	AddressSpec(name string) *compute.Address
 	BackendServiceSpec(name string) *compute.BackendService
 	ForwardingRuleSpec(name string) *compute.ForwardingRule
-	HealthCheckSpec(name string) *compute.HealthCheck
+	HealthCheckName(name string) string
+	HealthCheckSpec(name string) (*compute.HealthCheck, error)
 	InstanceGroupSpec(zone string) *compute.InstanceGroup
 	TargetTCPProxySpec() *compute.TargetTcpProxy
 	SubnetSpecs() []*compute.Subnetwork
