@@ -21,19 +21,19 @@ import (
 
 	. "github.com/onsi/gomega"
 	infrav1 "sigs.k8s.io/cluster-api-provider-gcp/api/v1beta1"
+	"sigs.k8s.io/cluster-api-provider-gcp/util/webhook/webhooktest"
+	clusterv1beta1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
 )
 
 func TestGCPClusterTemplate_ValidateUpdate(t *testing.T) {
-	g := NewWithT(t)
-
 	tests := []struct {
 		name        string
 		newTemplate *infrav1.GCPClusterTemplate
 		oldTemplate *infrav1.GCPClusterTemplate
-		wantErr     bool
+		wantErrPath string
 	}{
 		{
-			name: "GCPClusterTemplated with immutable spec",
+			name: "GCPClusterTemplate with unchanged spec",
 			newTemplate: &infrav1.GCPClusterTemplate{
 				Spec: infrav1.GCPClusterTemplateSpec{
 					Template: infrav1.GCPClusterTemplateResource{
@@ -54,10 +54,10 @@ func TestGCPClusterTemplate_ValidateUpdate(t *testing.T) {
 					},
 				},
 			},
-			wantErr: false,
+			wantErrPath: "",
 		},
 		{
-			name: "GCPClusterTemplated with mutable spec",
+			name: "GCPClusterTemplate with changed spec",
 			newTemplate: &infrav1.GCPClusterTemplate{
 				Spec: infrav1.GCPClusterTemplateSpec{
 					Template: infrav1.GCPClusterTemplateResource{
@@ -78,15 +78,52 @@ func TestGCPClusterTemplate_ValidateUpdate(t *testing.T) {
 					},
 				},
 			},
-			wantErr: true,
+			wantErrPath: "spec.template.spec",
+		},
+		{
+			name: "GCPClusterTemplate with metadata only change",
+			newTemplate: &infrav1.GCPClusterTemplate{
+				Spec: infrav1.GCPClusterTemplateSpec{
+					Template: infrav1.GCPClusterTemplateResource{
+						ObjectMeta: clusterv1beta1.ObjectMeta{
+							Labels: map[string]string{
+								"a": "b",
+								"c": "d",
+							},
+						},
+						Spec: infrav1.GCPClusterSpec{
+							Project: "test-gcp-cluster",
+							Region:  "ap-south-1",
+						},
+					},
+				},
+			},
+			oldTemplate: &infrav1.GCPClusterTemplate{
+				Spec: infrav1.GCPClusterTemplateSpec{
+					Template: infrav1.GCPClusterTemplateResource{
+						ObjectMeta: clusterv1beta1.ObjectMeta{
+							Labels: map[string]string{
+								"a": "b",
+								"c": "d",
+								"e": "f",
+							},
+						},
+						Spec: infrav1.GCPClusterSpec{
+							Project: "test-gcp-cluster",
+							Region:  "ap-south-1",
+						},
+					},
+				},
+			},
+			wantErrPath: "",
 		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+			g := NewWithT(t)
 			warn, err := (&GCPClusterTemplate{}).ValidateUpdate(t.Context(), test.oldTemplate, test.newTemplate)
-			if test.wantErr {
-				g.Expect(err).To(HaveOccurred())
+			if test.wantErrPath != "" {
+				webhooktest.ExpectInvalid(g, err, test.wantErrPath)
 			} else {
 				g.Expect(err).NotTo(HaveOccurred())
 			}

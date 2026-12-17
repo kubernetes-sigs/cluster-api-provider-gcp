@@ -53,6 +53,9 @@ func (d dryRunAware[T]) ValidateUpdate(ctx context.Context, oldObj, newObj T) (w
 
 // TopologyDryRunAware is a decorator to apply over the top of webhook invocations so we can
 // follow CAPI conventions by skipping immutability checks during topology dry-runs.
+//
+// Note: This is only for webhooks that are not yet using Manager, once all are, this can
+// be eliminated
 func TopologyDryRunAware[T client.Object](inner admission.Validator[T]) admission.Validator[T] {
 	return dryRunAware[T]{inner}
 }
