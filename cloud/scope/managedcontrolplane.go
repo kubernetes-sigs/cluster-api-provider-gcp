@@ -75,7 +75,7 @@ func NewManagedControlPlaneScope(ctx context.Context, params ManagedControlPlane
 		params.ManagedClusterClient = managedClusterClient
 	}
 	if params.TagManager == nil {
-		params.TagManager = newGKETagManager(params.GCPManagedCluster.Spec.CredentialsRef, params.Client, params.GCPManagedCluster.Spec.Region, params.GCPManagedCluster.Spec.ServiceEndpoints)
+		params.TagManager = newGKETagManager(params.GCPManagedCluster.Spec.CredentialsRef, params.Client, params.GCPManagedControlPlane.Spec.Location, params.GCPManagedCluster.Spec.ServiceEndpoints)
 	}
 	if params.TokenClient == nil {
 		tokenClient, err := NewTokenClient(ctx, params.GCPManagedCluster.Spec.CredentialsRef, params.Client)
