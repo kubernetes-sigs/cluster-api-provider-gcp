@@ -22,6 +22,7 @@ import (
 
 	"github.com/pkg/errors"
 	"google.golang.org/api/compute/v1"
+	kerrors "k8s.io/apimachinery/pkg/util/errors"
 	"k8s.io/utils/ptr"
 	infrav1 "sigs.k8s.io/cluster-api-provider-gcp/api/v1beta1"
 	"sigs.k8s.io/cluster-api-provider-gcp/cloud"
@@ -51,6 +52,10 @@ func NewManagedClusterScope(ctx context.Context, params ManagedClusterScopeParam
 	}
 	if params.GCPManagedCluster == nil {
 		return nil, errors.New("failed to generate new scope from nil GCPManagedCluster")
+	}
+
+	if params.TagManager == nil && params.GCPManagedControlPlane != nil {
+		params.TagManager = newGKETagManager(params.GCPManagedCluster.Spec.CredentialsRef, params.Client, params.GCPManagedControlPlane.Spec.Location, params.GCPManagedCluster.Spec.ServiceEndpoints)
 	}
 
 	if params.Compute == nil {
@@ -149,6 +154,21 @@ func (s *ManagedClusterScope) Network() *infrav1.Network {
 // AdditionalLabels returns the cluster additional labels.
 func (s *ManagedClusterScope) AdditionalLabels() infrav1.Labels {
 	return s.GCPManagedCluster.Spec.AdditionalLabels
+}
+
+// ClusterTagger returns a client used to tag clusters
+func (s *ManagedClusterScope) ClusterTagger() cloud.ClusterTagger {
+	return s.TagManager
+}
+
+// ClusterLocation returns the location of the cluster, ensure this is only used on the non-delete path due to dereferencing.
+func (s *ManagedClusterScope) ClusterLocation() string {
+	return fmt.Sprintf("projects/%s/locations/%s", s.GCPManagedControlPlane.Spec.Project, s.GCPManagedControlPlane.Spec.Location)
+}
+
+// ClusterFullName returns the full name of the cluster, ensure this is only used on the non-delete path due to dereferencing.
+func (s *ManagedClusterScope) ClusterFullName() string {
+	return fmt.Sprintf("%s/clusters/%s", s.ClusterLocation(), s.GCPManagedControlPlane.Spec.ClusterName)
 }
 
 // LoadBalancer returns the LoadBalancer configuration.
@@ -307,13 +327,21 @@ func (s *ManagedClusterScope) PatchObject(ctx context.Context) error {
 			infrav1.GCPClusterNetworkReadyCondition,
 			infrav1.GCPClusterSubnetsReadyCondition,
 			infrav1.GCPClusterFirewallRulesReadyCondition,
+			infrav1exp.GCPManagedClusterTagBindingsReadyCondition,
 		}},
 	)
 }
 
 // Close closes the current scope persisting the cluster configuration and status.
 func (s *ManagedClusterScope) Close(ctx context.Context) error {
-	return s.PatchObject(ctx)
+	var errList []error
+	if s.TagManager != nil {
+		errList = append(errList, s.TagManager.Close())
+	}
+
+	errList = append(errList, s.PatchObject(ctx))
+
+	return kerrors.NewAggregate(errList)
 }
 
 // InstanceTagger returns the ability to tag instances

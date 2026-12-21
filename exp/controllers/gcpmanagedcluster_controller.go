@@ -165,7 +165,7 @@ func (r *GCPManagedClusterReconciler) Reconcile(ctx context.Context, req ctrl.Re
 	}
 
 	// Handle non-deleted clusters
-	return ctrl.Result{}, r.reconcile(ctx, clusterScope)
+	return r.reconcile(ctx, clusterScope)
 }
 
 // SetupWithManager sets up the controller with the Manager.
@@ -198,23 +198,23 @@ func (r *GCPManagedClusterReconciler) SetupWithManager(ctx context.Context, mgr 
 	return nil
 }
 
-func (r *GCPManagedClusterReconciler) reconcile(ctx context.Context, clusterScope *scope.ManagedClusterScope) error {
+func (r *GCPManagedClusterReconciler) reconcile(ctx context.Context, clusterScope *scope.ManagedClusterScope) (ctrl.Result, error) {
 	log := log.FromContext(ctx).WithValues("controller", "gcpmanagedcluster")
 	log.Info("Reconciling GCPManagedCluster")
 
 	controllerutil.AddFinalizer(clusterScope.GCPManagedCluster, infrav1exp.ClusterFinalizer)
 	if err := clusterScope.PatchObject(ctx); err != nil {
-		return err
+		return ctrl.Result{}, err
 	}
 
 	region, err := clusterScope.Cloud().Regions().Get(ctx, meta.GlobalKey(clusterScope.Region()))
 	if err != nil {
-		return err
+		return ctrl.Result{}, err
 	}
 
 	zones, err := clusterScope.Cloud().Zones().List(ctx, filter.Regexp("region", region.SelfLink))
 	if err != nil {
-		return err
+		return ctrl.Result{}, err
 	}
 
 	failureDomains := make(clusterv1beta1.FailureDomains, len(zones))
@@ -252,7 +252,7 @@ func (r *GCPManagedClusterReconciler) reconcile(ctx context.Context, clusterScop
 				Reason:  cond.failedReason,
 				Message: err.Error(),
 			})
-			return err
+			return ctrl.Result{}, err
 		}
 		v1beta1conditions.MarkTrue(clusterScope.ConditionSetter(), clusterv1beta1.ConditionType(cond.conditionType))
 		v1beta2conditions.Set(clusterScope.V1Beta2ConditionSetter(), metav1.Condition{
@@ -282,9 +282,17 @@ func (r *GCPManagedClusterReconciler) reconcile(ctx context.Context, clusterScop
 		r.Recorder.Event(clusterScope.GCPManagedCluster, corev1.EventTypeNormal, "GCPManagedClusterReconcile", "Waiting for control-plane endpoint")
 	} else {
 		r.Recorder.Eventf(clusterScope.GCPManagedCluster, corev1.EventTypeNormal, "GCPManagedClusterReconcile", "Got control-plane endpoint - %s", controlPlaneEndpoint.Host)
+		rmTags := clusterScope.GCPManagedCluster.Spec.ResourceManagerTags
+		if len(rmTags) == 0 {
+			v1beta2conditions.Delete(clusterScope.V1Beta2ConditionSetter(), infrav1exp.GCPManagedClusterTagBindingsReadyCondition)
+		} else {
+			err := clusterScope.ClusterTagger().TagCluster(ctx, clusterScope.ClusterFullName(), rmTags)
+			cond, requeueAfter := calculateTagBindingConditionAndRequeue(err, &log)
+			v1beta2conditions.Set(clusterScope.V1Beta2ConditionSetter(), cond)
+			return ctrl.Result{RequeueAfter: requeueAfter}, nil
+		}
 	}
-
-	return nil
+	return ctrl.Result{}, nil
 }
 
 func (r *GCPManagedClusterReconciler) reconcileDelete(ctx context.Context, clusterScope *scope.ManagedClusterScope) (ctrl.Result, error) {
