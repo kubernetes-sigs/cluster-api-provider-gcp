@@ -53,3 +53,46 @@ func TestCredentialsClient_FromADCFile_MissingFile(t *testing.T) {
 	g.Expect(err).To(HaveOccurred())
 	g.Expect(data).To(BeNil())
 }
+
+// TestCredentialsClient_Resolve_SecretNeverFallsBackToADC asserts that an
+// explicit credentials Secret is authoritative. A Secret that cannot be used
+// must fail resolution rather than fall back to Application Default
+// Credentials, which would reconcile as the controller's own identity instead
+// of the one the user deliberately selected.
+func TestCredentialsClient_Resolve_SecretNeverFallsBackToADC(t *testing.T) {
+	tests := []struct {
+		name    string
+		rawData []byte
+	}{
+		{
+			name:    "secret with no credential data",
+			rawData: nil,
+		},
+		{
+			name:    "secret with empty credential data",
+			rawData: []byte{},
+		},
+		{
+			name:    "secret with an unrecognized credential type",
+			rawData: authorizedUserJSON(t),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewWithT(t)
+			// Application Default Credentials that resolve successfully, so a
+			// fallback would silently succeed rather than surface an error.
+			adcCredentialsFile(t, serviceAccountJSON(t, ""))
+
+			adcOnly, err := CredentialsClient{}.Resolve(t.Context(), nil, nil)
+			g.Expect(err).NotTo(HaveOccurred(), "the test environment must have usable ADC for this test to mean anything")
+			g.Expect(adcOnly.Credentials).NotTo(BeNil())
+
+			credentialsRef, crClient := credentialsSecretFor(t, tt.rawData)
+			resolved, err := CredentialsClient{}.Resolve(t.Context(), credentialsRef, crClient)
+			g.Expect(err).To(HaveOccurred())
+			g.Expect(resolved.Credentials).To(BeNil())
+		})
+	}
+}
