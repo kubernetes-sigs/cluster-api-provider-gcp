@@ -104,6 +104,19 @@ const (
 	InstanceTemplateReadyReason = "InstanceTemplateReady"
 	// InstanceTemplateReconcileFailedReason used for failures during Launch Template reconciliation.
 	InstanceTemplateReconcileFailedReason = "InstanceTemplateReconcileFailed"
+
+	// TagBindingConflictReason used for situations where tag binding would result in a conflict (different value already bound to the same key etc.).
+	TagBindingConflictReason = "TagBindingConflict"
+	// TagBindingFailedReason used for situations where tag binding fails for a reason that is not a conflict.
+	TagBindingFailedReason = "TagBindingFailed"
+	// TagBindingBoundReason used when all tags have bound successfully.
+	TagBindingBoundReason = "TagBindingBound"
+)
+
+// GCPManagedCluster v1beta2 condition types.
+const (
+	// GCPManagedClusterTagBindingsReadyCondition reports whether the resource manager tags from the GCPManagedCluster spec are bound to the GKE cluster.
+	GCPManagedClusterTagBindingsReadyCondition = "GKETagBindingsReady"
 )
 
 // GCPManagedControlPlane v1beta2 condition types.
