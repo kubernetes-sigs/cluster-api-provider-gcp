@@ -577,26 +577,6 @@ func TestTagManager_TagCluster(t *testing.T) {
 			wantedGetterCallCount: 1,
 			wantedError:           errNotFound,
 		},
-		{
-			name:          "error from binder",
-			includeBinder: true,
-			tagsInput: infrav1.ResourceManagerTags{
-				{
-					ParentID: "foo",
-					Key:      "key1",
-					Value:    "value1",
-				},
-			},
-			knownTags: map[string]*rmpb.TagValue{
-				"foo/key1/value1": {
-					Name:   "tag123",
-					Parent: "foo",
-				},
-			},
-			wantedGetterCallCount: 1,
-			wantedBinderCallCount: 1,
-			wantedError:           errBindingOperation,
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -630,6 +610,87 @@ func TestTagManager_TagCluster(t *testing.T) {
 			}
 			g.Expect(binderCallCounter).To(Equal(tt.wantedBinderCallCount))
 			g.Expect(getterCallCounter).To(Equal(tt.wantedGetterCallCount))
+		})
+	}
+}
+
+func TestTagManager_TagClusterBindings(t *testing.T) {
+	tests := []struct {
+		name          string
+		tags          []fakeTag
+		wantAttempted []string
+		wantConflicts []string
+		wantFailures  int
+	}{
+		{
+			name:          "all tags new",
+			tags:          []fakeTag{{"a", outcomeBound}, {"b", outcomeBound}},
+			wantAttempted: []string{"a", "b"},
+		},
+		{
+			name:          "already bound counts as success",
+			tags:          []fakeTag{{"a", outcomeAlreadyBound}},
+			wantAttempted: []string{"a"},
+		},
+		{
+			name:          "a different value on the same key is a conflict",
+			tags:          []fakeTag{{"a", outcomeDifferentValueBound}},
+			wantAttempted: []string{"a"},
+			wantConflicts: []string{"a"},
+		},
+		{
+			name:          "any other error is a failure",
+			tags:          []fakeTag{{"a", outcomePermissionDenied}},
+			wantAttempted: []string{"a"},
+			wantFailures:  1,
+		},
+		{
+			name:          "a conflict reported by the operation is still a conflict",
+			tags:          []fakeTag{{"a", outcomeRejectedByOperation}},
+			wantAttempted: []string{"a"},
+			wantConflicts: []string{"a"},
+		},
+		{
+			// Tags are bound in map order, so one case with several tags stands in for every order.
+			name: "every tag is attempted and classified on its own",
+			tags: []fakeTag{
+				{"a", outcomeBound},
+				{"b", outcomeDifferentValueBound},
+				{"c", outcomePermissionDenied},
+				{"d", outcomeBound},
+			},
+			wantAttempted: []string{"a", "b", "c", "d"},
+			wantConflicts: []string{"b"},
+			wantFailures:  1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewWithT(t)
+
+			manager, fake := newFakeTagManager(t, tt.tags)
+			var tags infrav1.ResourceManagerTags
+			for _, ft := range tt.tags {
+				tags = append(tags, ft.tag())
+			}
+
+			err := manager.TagCluster(t.Context(), clusterFullName, tags)
+
+			if len(tt.wantConflicts) == 0 && tt.wantFailures == 0 {
+				g.Expect(err).ToNot(HaveOccurred())
+			} else {
+				var result TagClusterError
+				g.Expect(errors.As(err, &result)).To(BeTrue())
+				conflicts := make([]string, 0, len(result.Conflicts))
+				for _, conflict := range result.Conflicts {
+					conflicts = append(conflicts, fake.nameOf(conflict.TagValue))
+				}
+				g.Expect(conflicts).To(ConsistOf(tt.wantConflicts))
+				g.Expect(result.Failures).To(HaveLen(tt.wantFailures))
+			}
+			attempted, parents := fake.recorded()
+			g.Expect(attempted).To(ConsistOf(tt.wantAttempted))
+			g.Expect(parents).To(HaveEach("//container.googleapis.com/" + clusterFullName))
 		})
 	}
 }
@@ -727,7 +788,7 @@ func TestCloseBehaviour(t *testing.T) {
 			}
 			if test.useBinder {
 				// The fake binder always fails the binding, but both clients have been built by then.
-				g.Expect(m.TagCluster(t.Context(), clusterFullName, tags)).To(MatchError(errBindingOperation))
+				g.Expect(m.TagCluster(t.Context(), clusterFullName, tags)).To(HaveOccurred())
 			}
 			for range 2 {
 				if test.wantCloseErr {

@@ -18,20 +18,54 @@ package shared
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"strings"
 
 	resourcemanager "cloud.google.com/go/resourcemanager/apiv3"
 	rmpb "cloud.google.com/go/resourcemanager/apiv3/resourcemanagerpb"
 	"github.com/googleapis/gax-go/v2"
-	"github.com/pkg/errors"
 	"google.golang.org/api/compute/v1"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	kerrors "k8s.io/apimachinery/pkg/util/errors"
 	infrav1 "sigs.k8s.io/cluster-api-provider-gcp/api/v1beta1"
 )
 
 var errNoBinder = errors.New("tag manager has no tag bindings client")
+
+// TagClusterError preserves the separation between conflicts and failures that can come from tagging so they can
+// easily be separated in later stages.
+type TagClusterError struct {
+	Conflicts []ConflictResult
+	Failures  []error
+}
+
+func (t TagClusterError) Error() string {
+	strBuilder := strings.Builder{}
+	if len(t.Conflicts) > 0 {
+		strBuilder.WriteString("conflicting tags:")
+		for _, conflict := range t.Conflicts {
+			fmt.Fprintf(&strBuilder, "\n%s - %s", conflict.TagValue, conflict.ConflictError)
+		}
+	}
+	if len(t.Failures) > 0 {
+		if strBuilder.Len() > 0 {
+			strBuilder.WriteString("\n")
+		}
+		strBuilder.WriteString("failures:\n")
+		strBuilder.WriteString(errors.Join(t.Failures...).Error())
+	}
+	return strBuilder.String()
+}
+
+// ConflictResult allows us to store the tag value as well as the error to allow easier tracing later
+type ConflictResult struct {
+	TagValue      string
+	ConflictError error
+}
 
 // TagValueGetter allows us to only use concrete client interfaces when in production code
 type TagValueGetter interface {
@@ -135,23 +169,45 @@ func (m *TagManager) TagCluster(ctx context.Context, clusterFullName string, tag
 		m.binder = binder
 	}
 
+	var result TagClusterError
+	parent := "//container.googleapis.com/" + clusterFullName
 	for _, tagValue := range resolvedTags {
 		op, err := m.binder.CreateTagBinding(ctx, &rmpb.CreateTagBindingRequest{
 			TagBinding: &rmpb.TagBinding{
 				TagValue: tagValue,
-				Parent:   "//container.googleapis.com/" + clusterFullName,
+				Parent:   parent,
 			},
 		})
-		if err != nil {
-			return fmt.Errorf("failed to create tag binding: %w", err)
+		if classifyError(err, &result, tagValue) {
+			continue
 		}
 
 		_, err = op.Wait(ctx)
-		if err != nil {
-			return fmt.Errorf("tag binding operation failed: %w", err)
-		}
+		classifyError(err, &result, tagValue)
+	}
+	if len(result.Conflicts) != 0 || len(result.Failures) != 0 {
+		return result
 	}
 	return nil
+}
+
+// classifyError updates the result object by adding the error to the correct part of the result. It also reports
+// if the error was non-nil so continuation behaviour can be derived from it
+func classifyError(err error, result *TagClusterError, tagValue string) bool {
+	if err != nil {
+		switch status.Code(err) {
+		case codes.AlreadyExists:
+		case codes.FailedPrecondition:
+			result.Conflicts = append(result.Conflicts, ConflictResult{
+				TagValue:      tagValue,
+				ConflictError: err,
+			})
+		default:
+			result.Failures = append(result.Failures,
+				fmt.Errorf("tag binding operation failed for \"%s\": %w", tagValue, err))
+		}
+	}
+	return err != nil
 }
 
 // Close is responsible for closing the TagManager and any underlying clients.
