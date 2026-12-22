@@ -122,7 +122,7 @@ def validate_auth():
 
 tilt_helper_dockerfile_header = """
 # Tilt image
-FROM golang:1.26.11 as tilt-helper
+FROM golang:1.26.12 as tilt-helper
 # Install delve. Note this should be kept in step with the Go release minor version.
 RUN go install github.com/go-delve/delve/cmd/dlv@v1.26.3
 # Support live reloading with Tilt
@@ -138,7 +138,7 @@ uid = manager_container_security_context["runAsUser"]
 gid = manager_container_security_context["runAsGroup"]
 
 tilt_dockerfile_header = """
-FROM golang:1.26.11 as tilt
+FROM golang:1.26.12 as tilt
 WORKDIR /
 COPY --from=tilt-helper /start.sh .
 COPY --from=tilt-helper /restart.sh .

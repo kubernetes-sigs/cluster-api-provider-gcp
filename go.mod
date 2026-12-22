@@ -2,13 +2,13 @@ module sigs.k8s.io/cluster-api-provider-gcp
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	cloud.google.com/go/compute v1.76.0
 	cloud.google.com/go/container v1.56.1
 	cloud.google.com/go/resourcemanager v1.18.1
-	github.com/GoogleCloudPlatform/k8s-cloud-provider v1.35.1-0.20261020180100-7d497f3cc90c
+	github.com/GoogleCloudPlatform/k8s-cloud-provider v1.35.1-0.20261215165917-2054343ba326
 	github.com/go-logr/logr v1.4.4
 	github.com/google/go-cmp v0.7.0
 	github.com/googleapis/gax-go/v2 v2.27.1
