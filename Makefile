@@ -51,7 +51,7 @@ KUSTOMIZE_VER := v4.5.7
 # Keep release-notes pinned here: adding it to hack/tools/go.mod changes many shared dependencies.
 RELEASE_NOTES_VER := v0.11.0
 # Keep kpromo pinned here: adding it to hack/tools/go.mod pulls in a large dependency graph.
-KPROMO_VER := 5ab0dbc74b0228c22a93d240596dff77464aee8f
+KPROMO_VER ?= v4.8.1
 # Calico version for e2e tests and dev workflows.
 # When updating, also update test/e2e/data/cni/calico/calico.yaml with the
 # manifest from the new release.
