@@ -117,6 +117,7 @@ To promote images from the staging repository to the production registry (`regis
          If you have not forked the repo, please do it before running the Makefile target.
        - if `make promote-images` fails with an error like `FATAL while checking fork of kubernetes/k8s.io` you may be able to solve it by manually setting the USER_FORK variable
          i.e. `export USER_FORK=<personal GitHub handle>`.
+       - Other errors running kpromo may indicate that you need to update the version `KPROMO_VER` in Makefile.
        - `kpromo` uses `git@github.com:...` as remote to push the branch for the PR. If you don't have `ssh` set up you can configure
          git to use `https` instead via `git config --global url."https://github.com/".insteadOf git@github.com:`.
        - This will automatically create a PR in [k8s.io](https://github.com/kubernetes/k8s.io) and assign the CAPG maintainers.
