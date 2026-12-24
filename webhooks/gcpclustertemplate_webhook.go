@@ -18,9 +18,9 @@ package webhooks
 
 import (
 	"context"
-	"reflect"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/operation"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 	infrav1 "sigs.k8s.io/cluster-api-provider-gcp/api/v1beta1"
 	webhookutils "sigs.k8s.io/cluster-api-provider-gcp/util/webhook"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -29,7 +29,7 @@ import (
 
 func (r *GCPClusterTemplate) SetupWebhookWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewWebhookManagedBy(mgr, &infrav1.GCPClusterTemplate{}).
-		WithValidator(webhookutils.TopologyDryRunAware(r)).
+		WithValidator(r).
 		WithDefaulter(r).
 		Complete()
 }
@@ -53,11 +53,10 @@ func (*GCPClusterTemplate) ValidateCreate(_ context.Context, _ *infrav1.GCPClust
 	return nil, nil
 }
 
-func (*GCPClusterTemplate) ValidateUpdate(_ context.Context, old, r *infrav1.GCPClusterTemplate) (admission.Warnings, error) {
-	if !reflect.DeepEqual(r.Spec, old.Spec) {
-		return nil, apierrors.NewBadRequest("GCPClusterTemplate.Spec is immutable")
-	}
-	return nil, nil
+func (*GCPClusterTemplate) ValidateUpdate(ctx context.Context, old, r *infrav1.GCPClusterTemplate) (admission.Warnings, error) {
+	manager := webhookutils.NewManager(ctx, operation.Operation{Type: operation.Update}, infrav1.GroupVersion.WithKind("GCPClusterTemplate").GroupKind(), r)
+	stage := webhookutils.WholeSpecImmutable(field.NewPath("spec", "template", "spec"), old.Spec.Template.Spec, r.Spec.Template.Spec)
+	return manager.Run(ctx, stage)
 }
 
 func (*GCPClusterTemplate) ValidateDelete(_ context.Context, _ *infrav1.GCPClusterTemplate) (admission.Warnings, error) {
