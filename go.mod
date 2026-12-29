@@ -8,7 +8,7 @@ require (
 	cloud.google.com/go/compute v1.77.0
 	cloud.google.com/go/container v1.57.0
 	cloud.google.com/go/resourcemanager v1.19.0
-	github.com/GoogleCloudPlatform/k8s-cloud-provider v1.35.1-0.20261215165917-2054343ba326
+	github.com/GoogleCloudPlatform/k8s-cloud-provider v1.36.0
 	github.com/go-logr/logr v1.4.4
 	github.com/google/go-cmp v0.7.0
 	github.com/googleapis/gax-go/v2 v2.27.1
@@ -107,7 +107,7 @@ require (
 	github.com/google/cel-go v0.29.0 // indirect
 	github.com/google/gnostic-models v0.7.0 // indirect
 	github.com/google/go-querystring v1.2.0 // indirect
-	github.com/google/pprof v0.0.0-20261211224611-a146631e369a // indirect
+	github.com/google/pprof v0.0.0-20261213200306-ca7c90aa472b // indirect
 	github.com/google/s2a-go v0.1.11 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.26 // indirect
