@@ -520,6 +520,12 @@ func (m *MachineScope) InstanceSpec(_ context.Context, log logr.Logger) *compute
 		instance.Scheduling.OnHostMaintenance = onHostMaintenanceTerminate
 	}
 
+	if m.GCPMachine.Spec.EnableNestedVirtualization != nil && *m.GCPMachine.Spec.EnableNestedVirtualization {
+		instance.AdvancedMachineFeatures = &compute.AdvancedMachineFeatures{
+			EnableNestedVirtualization: true,
+		}
+	}
+
 	return instance
 }
 
