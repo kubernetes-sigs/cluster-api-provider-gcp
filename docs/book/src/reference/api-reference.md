@@ -641,6 +641,43 @@ _Appears in:_
 | `firewallRules` _[FirewallRule](#firewallrule) array_ | FirewallRules is a list of additional firewall rules to create. When a HostProject is<br />specified, the rules are created in the host project, which owns the shared network, so<br />the controller requires permission to manage firewall rules in that project. |  | MaxItems: 50 <br />Optional: \{\} <br /> |
 
 
+#### Fleet
+
+
+
+Fleet defines the GKE Fleet to register this cluster into. If set, the cluster
+is registered as a Membership in the fleet; unsetting or changing it causes the
+existing Membership to be deregistered.
+
+
+
+_Appears in:_
+- [GCPManagedControlPlaneClassSpec](#gcpmanagedcontrolplaneclassspec)
+- [GCPManagedControlPlaneSpec](#gcpmanagedcontrolplanespec)
+- [GCPManagedControlPlaneTemplateResourceSpec](#gcpmanagedcontrolplanetemplateresourcespec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `project` _string_ | Project is the project hosting the fleet. If not set, defaults to the<br />cluster's own project (Spec.Project). |  | Optional: \{\} <br /> |
+
+
+#### FleetMembershipStatus
+
+
+
+FleetMembershipStatus records the GKE Fleet Membership a cluster is currently
+registered into.
+
+
+
+_Appears in:_
+- [GCPManagedControlPlaneStatus](#gcpmanagedcontrolplanestatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `project` _string_ | Project is the project the Membership was created in. |  |  |
+
+
 #### GCPCluster
 
 
@@ -1217,6 +1254,7 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `fleet` _[Fleet](#fleet)_ | Fleet, if set, registers this GKE cluster as a Membership in a GKE Fleet. |  | Optional: \{\} <br /> |
 
 
 #### GCPManagedControlPlaneSpec
@@ -1248,6 +1286,7 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `fleet` _[Fleet](#fleet)_ | Fleet, if set, registers this GKE cluster as a Membership in a GKE Fleet. |  | Optional: \{\} <br /> |
 | `description` _string_ | Description describe the cluster. |  | Optional: \{\} <br /> |
 | `controlPlaneVersion` _string_ | ControlPlaneVersion represents the control plane version of the GKE cluster.<br />If not specified, the default version currently supported by GKE will be<br />used.<br />Deprecated: This field will soon be removed and you are expected to use Version instead. |  | Optional: \{\} <br /> |
 | `version` _string_ | Version represents the control plane version of the GKE cluster.<br />If not specified, the default version currently supported by GKE will be<br />used. |  | Optional: \{\} <br /> |
@@ -1272,6 +1311,7 @@ _Appears in:_
 | `conditions` _[Conditions](https://cluster-api.sigs.k8s.io/reference/api/crd-api-reference-v1beta1.html#conditions)_ | Conditions specifies the conditions for the managed control plane |  | Optional: \{\} <br /> |
 | `currentVersion` _string_ | CurrentVersion shows the current version of the GKE control plane.<br />Deprecated: This field will soon be removed and you are expected to use Version instead. |  | Optional: \{\} <br /> |
 | `version` _string_ | Version represents the version of the GKE control plane. |  | Optional: \{\} <br /> |
+| `fleetMembership` _[FleetMembershipStatus](#fleetmembershipstatus)_ | FleetMembership records the GKE Fleet this cluster is currently registered<br />into, if any. Used to deregister/re-register correctly if Spec.Fleet is<br />unset or its Project is changed. |  | Optional: \{\} <br /> |
 | `v1beta2` _[GCPManagedControlPlaneV1Beta2Status](#gcpmanagedcontrolplanev1beta2status)_ | v1beta2 groups all the fields that will be added or modified in GCPManagedControlPlane's status with the v1beta2 contract. |  | Optional: \{\} <br /> |
 
 
@@ -1354,6 +1394,7 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `fleet` _[Fleet](#fleet)_ | Fleet, if set, registers this GKE cluster as a Membership in a GKE Fleet. |  | Optional: \{\} <br /> |
 
 
 #### GCPManagedControlPlaneTemplateSpec
@@ -2562,6 +2603,7 @@ _Appears in:_
 | `container` _string_ | ContainerServiceEndpoint is the custom endpoint url for the Container Service |  | Format: uri <br />Pattern: `^https://` <br />Type: string <br />Optional: \{\} <br /> |
 | `iam` _string_ | IAMServiceEndpoint is the custom endpoint url for the IAM Service |  | Format: uri <br />Pattern: `^https://` <br />Type: string <br />Optional: \{\} <br /> |
 | `resourceManager` _string_ | ResourceManagerServiceEndpoint is the custom endpoint url for the Resource Manager Service |  | Format: uri <br />Pattern: `^https://` <br />Type: string <br />Optional: \{\} <br /> |
+| `gkeHub` _string_ | GkeHubServiceEndpoint is the custom endpoint url for the GKE Hub (Fleet) Service |  | Format: uri <br />Pattern: `^https://` <br />Type: string <br />Optional: \{\} <br /> |
 
 
 #### StandardRolloutPolicy
