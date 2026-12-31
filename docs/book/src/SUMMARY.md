@@ -34,6 +34,7 @@
     - [Machine Locations](./topics/machine-locations.md)
     - [Monitoring](./topics/monitoring.md)
     - [Preemptible VMs](./topics/preemptible-vms.md)
+    - [Tracing](./topics/tracing.md)
 - [API Reference](./reference/api-reference.md)
 - [Developer Guide](./developers/index.md)
     - [Contributing Guidelines](./developers/contributing.md)
@@ -43,4 +44,5 @@
     - [Running CAPG Locally](./developers/running-locally.md)
     - [Testing CAPG](./developers/testing.md)
     - [Try unreleased changes with Nightly Builds](./developers/nightly-builds.md)
+    - [Tracing](./developers/tracing.md)
 - [Roadmap](./roadmap.md)
