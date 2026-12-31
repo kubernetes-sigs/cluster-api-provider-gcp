@@ -18,10 +18,11 @@ package webhooks
 
 import (
 	"context"
+	"fmt"
 
-	"github.com/google/go-cmp/cmp"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/operation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	"k8s.io/utils/ptr"
 	expinfrav1 "sigs.k8s.io/cluster-api-provider-gcp/exp/api/v1beta1"
 	webhookutils "sigs.k8s.io/cluster-api-provider-gcp/util/webhook"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -29,6 +30,8 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
+
+const gcpManagedControlPlaneTemplateKind = "GCPManagedControlPlaneTemplate"
 
 // log is for logging in this package.
 var gmcptlog = logf.Log.WithName("gcpmanagedcontrolplane-resource")
@@ -38,7 +41,7 @@ func SetupGCPManagedControlPlaneTemplateWebhookWithManager(mgr ctrl.Manager) err
 	mcptw := &GCPManagedControlPlaneTemplate{Client: mgr.GetClient()}
 	return ctrl.NewWebhookManagedBy(mgr, &expinfrav1.GCPManagedControlPlaneTemplate{}).
 		WithDefaulter(mcptw).
-		WithValidator(webhookutils.TopologyDryRunAware(mcptw)).
+		WithValidator(mcptw).
 		Complete()
 }
 
@@ -61,93 +64,137 @@ func (mcpw *GCPManagedControlPlaneTemplate) Default(_ context.Context, r *expinf
 	return nil
 }
 
-func (*GCPManagedControlPlaneTemplate) ValidateCreate(_ context.Context, r *expinfrav1.GCPManagedControlPlaneTemplate) (admission.Warnings, error) {
+func (*GCPManagedControlPlaneTemplate) ValidateCreate(ctx context.Context, r *expinfrav1.GCPManagedControlPlaneTemplate) (admission.Warnings, error) {
 	gmcptlog.Info("Validate GCPManagedControlPlaneTemplate create", "name", r.Name)
 
-	var allErrs field.ErrorList
-	var allWarns admission.Warnings
+	manager := webhookutils.NewManager(ctx, operation.Operation{Type: operation.Create}, expinfrav1.GroupVersion.WithKind(gcpManagedControlPlaneTemplateKind).GroupKind(), r)
+	spec := r.Spec.Template.Spec
+	prefix := field.NewPath("spec", "template", "spec")
 
-	if r.Spec.Template.Spec.EnableAutopilot && r.Spec.Template.Spec.ReleaseChannel == nil {
-		allErrs = append(allErrs, field.Required(field.NewPath("spec", "ReleaseChannel"), "Release channel is required for an autopilot enabled cluster"))
+	clusterNetwork := ptr.Deref(spec.ClusterNetwork, expinfrav1.ClusterNetwork{})
+	clusterMonitoringConfig := ptr.Deref(spec.MonitoringConfig, expinfrav1.MonitoringConfig{})
+
+	stages := []webhookutils.Stage{
+		webhookutils.UnsetWhen(prefix.Child("loggingService"), nil, spec.LoggingService, spec.EnableAutopilot, "can't be set when autopilot is enabled"),
+		webhookutils.UnsetWhen(prefix.Child("monitoringService"), nil, spec.MonitoringService, spec.EnableAutopilot, "can't be set when autopilot is enabled"),
+		webhookutils.UnsetWhen(prefix.Child("monitoringConfig", "managedPrometheusConfig"), nil, monitoringConfigManagedPrometheusConfig(&clusterMonitoringConfig), spec.EnableAutopilot, "can't be set when autopilot is enabled"),
+		webhookutils.UnsetWhen(prefix.Child("clusterNetwork", "gatewayAPIChannel"), nil, clusterNetworkGatewayAPIChannel(&clusterNetwork), spec.EnableAutopilot, "can't be set when autopilot is enabled"),
+		webhookutils.UnsetWhen(prefix.Child("clusterNetwork", "datapathProvider"), nil, clusterNetworkDatapathProvider(&clusterNetwork), spec.EnableAutopilot, "can't be set when autopilot is enabled. Autopilot clusters always use Dataplane V2"),
+		webhookutils.Valid(prefix.Child("loggingService"), spec.LoggingService, spec.LoggingService),
+		webhookutils.Valid(prefix.Child("monitoringService"), spec.MonitoringService, spec.MonitoringService),
+		webhookutils.Field(prefix.Child("releaseChannel"), "", ptr.Deref(spec.ReleaseChannel, ""),
+			func(_ context.Context, _ operation.Operation, path *field.Path, newVal, _ expinfrav1.ReleaseChannel) webhookutils.Result {
+				if spec.EnableAutopilot && newVal == "" {
+					return webhookutils.Result{
+						Errors: field.ErrorList{field.Required(path, "Release channel is required for an autopilot enabled cluster")},
+					}
+				}
+				return webhookutils.Result{}
+			}),
+		webhookutils.Field(prefix.Child("clusterName"), "", spec.ClusterName,
+			func(_ context.Context, _ operation.Operation, path *field.Path, newVal, _ string) webhookutils.Result {
+				if len(newVal) > maxClusterNameLength {
+					return webhookutils.Result{
+						Errors: field.ErrorList{field.Invalid(path, newVal, fmt.Sprintf("cluster name %s exceeds max length (%d characters)", newVal, maxClusterNameLength))},
+					}
+				}
+				return webhookutils.Result{}
+			}),
+		secondaryRangeNameStage(prefix.Child("clusterNetwork", "service", "secondaryRangeName"), clusterNetworkServiceSecondaryRangeName(&clusterNetwork), clusterNetwork.UseIPAliases, clusterNetworkServiceCidrBlock(&clusterNetwork)),
+		secondaryRangeNameStage(prefix.Child("clusterNetwork", "pod", "secondaryRangeName"), clusterNetworkPodSecondaryRangeName(&clusterNetwork), clusterNetwork.UseIPAliases, clusterNetworkPodCidrBlock(&clusterNetwork)),
 	}
 
-	if r.Spec.Template.Spec.EnableAutopilot && r.Spec.Template.Spec.LoggingService != nil {
-		allErrs = append(allErrs, field.Invalid(field.NewPath("spec", "LoggingService"),
-			r.Spec.Template.Spec.LoggingService, "can't be set when autopilot is enabled"))
-	}
-
-	if r.Spec.Template.Spec.EnableAutopilot && r.Spec.Template.Spec.MonitoringService != nil {
-		allErrs = append(allErrs, field.Invalid(field.NewPath("spec", "MonitoringService"),
-			r.Spec.Template.Spec.LoggingService, "can't be set when autopilot is enabled"))
-	}
-
-	if len(allErrs) == 0 {
-		return allWarns, nil
-	}
-
-	return allWarns, apierrors.NewInvalid(expinfrav1.GroupVersion.WithKind("GCPManagedControlPlaneTemplate").GroupKind(), r.Name, allErrs)
+	return manager.Run(ctx, stages...)
 }
 
-func (*GCPManagedControlPlaneTemplate) ValidateUpdate(_ context.Context, old, r *expinfrav1.GCPManagedControlPlaneTemplate) (admission.Warnings, error) {
+func (*GCPManagedControlPlaneTemplate) ValidateUpdate(ctx context.Context, old, r *expinfrav1.GCPManagedControlPlaneTemplate) (admission.Warnings, error) {
 	gmcptlog.Info("Validating GCPManagedControlPlaneTemplate update", "name", r.Name)
 
-	var allErrs field.ErrorList
-	if !cmp.Equal(r.Spec.Template.Spec.Project, old.Spec.Template.Spec.Project) {
-		allErrs = append(allErrs,
-			field.Invalid(field.NewPath("spec", "Project"),
-				r.Spec.Template.Spec.Project, "field is immutable"),
+	manager := webhookutils.NewManager(ctx, operation.Operation{Type: operation.Update}, expinfrav1.GroupVersion.WithKind(gcpManagedControlPlaneTemplateKind).GroupKind(), r)
+	oldSpec := old.Spec.Template.Spec
+	newSpec := r.Spec.Template.Spec
+	prefix := field.NewPath("spec", "template", "spec")
+
+	oldClusterNetwork := ptr.Deref(oldSpec.ClusterNetwork, expinfrav1.ClusterNetwork{})
+	newClusterNetwork := ptr.Deref(newSpec.ClusterNetwork, expinfrav1.ClusterNetwork{})
+	oldClusterMonitoringConfig := ptr.Deref(oldSpec.MonitoringConfig, expinfrav1.MonitoringConfig{})
+	newClusterMonitoringConfig := ptr.Deref(newSpec.MonitoringConfig, expinfrav1.MonitoringConfig{})
+
+	stages := []webhookutils.Stage{
+		webhookutils.Immutable(prefix.Child("clusterName"), oldSpec.ClusterName, newSpec.ClusterName),
+		webhookutils.Immutable(prefix.Child("project"), oldSpec.Project, newSpec.Project),
+		webhookutils.Immutable(prefix.Child("location"), oldSpec.Location, newSpec.Location),
+		webhookutils.Immutable(prefix.Child("enableAutopilot"), oldSpec.EnableAutopilot, newSpec.EnableAutopilot),
+		webhookutils.Immutable(prefix.Child("clusterNetwork", "pod", "secondaryRangeName"), clusterNetworkPodSecondaryRangeName(&oldClusterNetwork), clusterNetworkPodSecondaryRangeName(&newClusterNetwork)),
+		webhookutils.Immutable(prefix.Child("clusterNetwork", "service", "secondaryRangeName"), clusterNetworkServiceSecondaryRangeName(&oldClusterNetwork), clusterNetworkServiceSecondaryRangeName(&newClusterNetwork)),
+		webhookutils.NoUnsetPointer(prefix.Child("clusterNetwork", "dnsConfig"), oldClusterNetwork.DNSConfig, newClusterNetwork.DNSConfig),
+		webhookutils.UnsetWhen(prefix.Child("loggingService"), oldSpec.LoggingService, newSpec.LoggingService, oldSpec.EnableAutopilot, "can't be set when autopilot is enabled"),
+		webhookutils.UnsetWhen(prefix.Child("monitoringService"), oldSpec.MonitoringService, newSpec.MonitoringService, oldSpec.EnableAutopilot, "can't be set when autopilot is enabled"),
+		webhookutils.UnsetWhen(prefix.Child("monitoringConfig", "managedPrometheusConfig"), monitoringConfigManagedPrometheusConfig(&oldClusterMonitoringConfig), monitoringConfigManagedPrometheusConfig(&newClusterMonitoringConfig), oldSpec.EnableAutopilot, "can't be set when autopilot is enabled"),
+		webhookutils.UnsetWhen(prefix.Child("clusterNetwork", "gatewayAPIChannel"), clusterNetworkGatewayAPIChannel(&oldClusterNetwork), clusterNetworkGatewayAPIChannel(&newClusterNetwork), oldSpec.EnableAutopilot, "can't be set when autopilot is enabled"),
+		webhookutils.UnsetWhen(prefix.Child("clusterNetwork", "datapathProvider"), clusterNetworkDatapathProvider(&oldClusterNetwork), clusterNetworkDatapathProvider(&newClusterNetwork), oldSpec.EnableAutopilot, "can't be set when autopilot is enabled. Autopilot clusters always use Dataplane V2"),
+		webhookutils.Valid(prefix.Child("loggingService"), oldSpec.LoggingService, newSpec.LoggingService),
+		webhookutils.Valid(prefix.Child("monitoringService"), oldSpec.MonitoringService, newSpec.MonitoringService),
+	}
+
+	// Only append an immutable check for `datapathProvider` if we're not on Autopilot. `datapathProvider` can never
+	// be validly set on Autopilot so checking immutability adds nothing. It's still needed for Standard clusters
+	// though so we add it if we're not using Autopilot. Additionally, `EnableAutopilot` is read from the oldSpec as its
+	// immutable.
+	if !oldSpec.EnableAutopilot {
+		stages = append(
+			stages,
+			webhookutils.Immutable(prefix.Child("clusterNetwork", "datapathProvider"), oldClusterNetwork.DatapathProvider, newClusterNetwork.DatapathProvider),
 		)
 	}
 
-	if !cmp.Equal(r.Spec.Template.Spec.Location, old.Spec.Template.Spec.Location) {
-		allErrs = append(allErrs,
-			field.Invalid(field.NewPath("spec", "Location"),
-				r.Spec.Template.Spec.Location, "field is immutable"),
-		)
-	}
-
-	if !cmp.Equal(r.Spec.Template.Spec.EnableAutopilot, old.Spec.Template.Spec.EnableAutopilot) {
-		allErrs = append(allErrs,
-			field.Invalid(field.NewPath("spec", "EnableAutopilot"),
-				r.Spec.Template.Spec.EnableAutopilot, "field is immutable"),
-		)
-	}
-
-	if old.Spec.Template.Spec.EnableAutopilot && r.Spec.Template.Spec.LoggingService != nil {
-		allErrs = append(allErrs, field.Invalid(field.NewPath("spec", "LoggingService"),
-			r.Spec.Template.Spec.LoggingService, "can't be set when autopilot is enabled"))
-	}
-
-	if old.Spec.Template.Spec.EnableAutopilot && r.Spec.Template.Spec.MonitoringService != nil {
-		allErrs = append(allErrs, field.Invalid(field.NewPath("spec", "MonitoringService"),
-			r.Spec.Template.Spec.LoggingService, "can't be set when autopilot is enabled"))
-	}
-
-	if r.Spec.Template.Spec.LoggingService != nil {
-		err := r.Spec.Template.Spec.LoggingService.Validate()
-		if err != nil {
-			allErrs = append(allErrs, field.Invalid(field.NewPath("spec", "LoggingService"),
-				r.Spec.Template.Spec.LoggingService, err.Error()))
-		}
-	}
-
-	if r.Spec.Template.Spec.MonitoringService != nil {
-		err := r.Spec.Template.Spec.MonitoringService.Validate()
-		if err != nil {
-			allErrs = append(allErrs, field.Invalid(field.NewPath("spec", "MonitoringService"),
-				r.Spec.Template.Spec.MonitoringService, err.Error()))
-		}
-	}
-
-	if len(allErrs) == 0 {
-		return nil, nil
-	}
-
-	return nil, apierrors.NewInvalid(expinfrav1.GroupVersion.WithKind("GCPManagedControlPlaneTemplate").GroupKind(), r.Name, allErrs)
+	return manager.Run(ctx, stages...)
 }
 
 func (*GCPManagedControlPlaneTemplate) ValidateDelete(_ context.Context, r *expinfrav1.GCPManagedControlPlaneTemplate) (admission.Warnings, error) {
 	gmcptlog.Info("Validating GCPManagedControlPlaneTemplate delete", "name", r.Name)
 
 	return nil, nil
+}
+
+func monitoringConfigManagedPrometheusConfig(mc *expinfrav1.MonitoringConfig) *expinfrav1.ManagedPrometheusConfig {
+	if mc == nil {
+		return nil
+	}
+	return mc.ManagedPrometheusConfig
+}
+
+func clusterNetworkGatewayAPIChannel(cn *expinfrav1.ClusterNetwork) *expinfrav1.GatewayAPIChannel {
+	if cn == nil {
+		return nil
+	}
+	return cn.GatewayAPIChannel
+}
+
+func clusterNetworkDatapathProvider(cn *expinfrav1.ClusterNetwork) *expinfrav1.DatapathProvider {
+	if cn == nil {
+		return nil
+	}
+	return cn.DatapathProvider
+}
+
+func clusterNetworkServiceCidrBlock(cn *expinfrav1.ClusterNetwork) string {
+	if cn == nil || cn.Service == nil {
+		return ""
+	}
+	return cn.Service.CidrBlock
+}
+
+func clusterNetworkPodCidrBlock(cn *expinfrav1.ClusterNetwork) string {
+	if cn == nil || cn.Pod == nil {
+		return ""
+	}
+	return cn.Pod.CidrBlock
+}
+
+func secondaryRangeNameStage(path *field.Path, name *string, useIPAliases bool, cidrBlock string) webhookutils.Stage {
+	return webhookutils.Field(path, nil, name,
+		func(_ context.Context, _ operation.Operation, path *field.Path, newVal, _ *string) webhookutils.Result {
+			return webhookutils.Result{Errors: validateSecondaryRangeName(newVal, useIPAliases, cidrBlock, path)}
+		})
 }
