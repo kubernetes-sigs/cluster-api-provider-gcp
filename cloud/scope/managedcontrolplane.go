@@ -21,8 +21,6 @@ import (
 	"fmt"
 
 	kerrors "k8s.io/apimachinery/pkg/util/errors"
-	"sigs.k8s.io/cluster-api-provider-gcp/cloud"
-	"sigs.k8s.io/cluster-api-provider-gcp/cloud/services/shared"
 	"sigs.k8s.io/cluster-api-provider-gcp/util/location"
 
 	container "cloud.google.com/go/container/apiv1"
@@ -46,7 +44,6 @@ const (
 type ManagedControlPlaneScopeParams struct {
 	TokenClient            *TokenClient
 	ManagedClusterClient   *container.ClusterManagerClient
-	TagManager             *shared.TagManager
 	Client                 client.Client
 	Cluster                *clusterv1.Cluster
 	GCPManagedCluster      *infrav1exp.GCPManagedCluster
@@ -73,9 +70,6 @@ func NewManagedControlPlaneScope(ctx context.Context, params ManagedControlPlane
 			return nil, errors.Errorf("failed to create gcp managed cluster client: %v", err)
 		}
 		params.ManagedClusterClient = managedClusterClient
-	}
-	if params.TagManager == nil {
-		params.TagManager = newGKETagManager(params.GCPManagedCluster.Spec.CredentialsRef, params.Client, params.GCPManagedControlPlane.Spec.Location, params.GCPManagedCluster.Spec.ServiceEndpoints)
 	}
 	if params.TokenClient == nil {
 		tokenClient, err := NewTokenClient(ctx, params.GCPManagedCluster.Spec.CredentialsRef, params.Client)
@@ -109,7 +103,6 @@ func NewManagedControlPlaneScope(ctx context.Context, params ManagedControlPlane
 		GCPManagedCluster:      params.GCPManagedCluster,
 		GCPManagedControlPlane: params.GCPManagedControlPlane,
 		mcClient:               params.ManagedClusterClient,
-		tagManager:             params.TagManager,
 		tokenClient:            *params.TokenClient,
 		patchHelper:            helper,
 		ResolvedLocation:       *resolvedLocation,
@@ -125,7 +118,6 @@ type ManagedControlPlaneScope struct {
 	GCPManagedCluster      *infrav1exp.GCPManagedCluster
 	GCPManagedControlPlane *infrav1exp.GCPManagedControlPlane
 	mcClient               *container.ClusterManagerClient
-	tagManager             *shared.TagManager
 	tokenClient            TokenClient
 	ResolvedLocation       location.ResolvedLocation
 
@@ -155,15 +147,7 @@ func (s *ManagedControlPlaneScope) PatchObject(ctx context.Context) error {
 
 // Close closes the current scope persisting the managed control plane configuration and status.
 func (s *ManagedControlPlaneScope) Close(ctx context.Context) error {
-	errList := []error{s.mcClient.Close()}
-
-	if s.tagManager != nil {
-		errList = append(errList, s.tagManager.Close())
-	}
-
-	errList = append(errList, s.PatchObject(ctx))
-
-	return kerrors.NewAggregate(errList)
+	return kerrors.NewAggregate([]error{s.mcClient.Close(), s.PatchObject(ctx)})
 }
 
 // ConditionSetter returns a v1beta1 condition setter for this scope.
@@ -184,11 +168,6 @@ func (s *ManagedControlPlaneScope) Client() client.Client {
 // ManagedControlPlaneClient returns a client used to interact with GKE.
 func (s *ManagedControlPlaneScope) ManagedControlPlaneClient() *container.ClusterManagerClient {
 	return s.mcClient
-}
-
-// ClusterTagger returns a client used to tag clusters
-func (s *ManagedControlPlaneScope) ClusterTagger() cloud.ClusterTagger {
-	return s.tagManager
 }
 
 // TokenClient returns the client used to mint short-lived access tokens
