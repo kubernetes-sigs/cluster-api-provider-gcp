@@ -382,6 +382,8 @@ _Appears in:_
 | `gatewayAPIChannel` _[GatewayAPIChannel](#gatewayapichannel)_ | GatewayAPIChannel controls whether the GKE-managed Gateway API controller<br />is enabled on the cluster, and which release channel it runs on. |  | Enum: [disabled standard] <br />Optional: \{\} <br /> |
 | `datapathProvider` _[DatapathProvider](#datapathprovider)_ | DatapathProvider represents the desired datapath provider for the GKE cluster.<br />If unspecified, GKE uses the default IPTables-based kube-proxy implementation.<br />This field is immutable once the cluster has been created, and is always<br />"advanced" (Dataplane V2) for Autopilot clusters. |  | Enum: [legacy advanced] <br />Optional: \{\} <br /> |
 | `dnsConfig` _[DNSConfig](#dnsconfig)_ | DNSConfig represents the cluster DNS configuration for the GKE cluster.<br />Once set, it cannot be removed entirely, though its contents may be changed. |  | Optional: \{\} <br /> |
+| `defaultMaxPodsPerNode` _integer_ | DefaultMaxPodsPerNode is the default constraint on the maximum number of pods that can be run<br />simultaneously on a node in any node pool of this cluster. Only honored when UseIPAliases is<br />true. This setting is permanent. |  | Optional: \{\} <br /> |
+| `clusterIpv4Cidr` _string_ | ClusterIpv4Cidr is the IP address range for the cluster pod IPs when using classic<br />(routes-based) networking instead of VPC-native (alias IP) networking. Only honored when<br />UseIPAliases is false. This setting is permanent. |  | Optional: \{\} <br /> |
 
 
 #### ClusterNetworkPod
@@ -1217,6 +1219,8 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `shieldedNodes` _boolean_ | ShieldedNodes indicates whether Shielded GKE Nodes (secure boot, vTPM and integrity<br />monitoring) are enabled for all nodes in this cluster. Defaults to GKE's own default when unset.<br />Enabling this will cause nodes to be recreated so disruption should be expected. |  | Optional: \{\} <br /> |
+| `loggingConfig` _[LoggingConfig](#loggingconfig)_ | LoggingConfig lists the component-based GKE logging components to enable. This is the modern<br />replacement for LoggingService and takes precedence over it; setting both is rejected. |  | Optional: \{\} <br /> |
 
 
 #### GCPManagedControlPlaneSpec
@@ -1248,6 +1252,8 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `shieldedNodes` _boolean_ | ShieldedNodes indicates whether Shielded GKE Nodes (secure boot, vTPM and integrity<br />monitoring) are enabled for all nodes in this cluster. Defaults to GKE's own default when unset.<br />Enabling this will cause nodes to be recreated so disruption should be expected. |  | Optional: \{\} <br /> |
+| `loggingConfig` _[LoggingConfig](#loggingconfig)_ | LoggingConfig lists the component-based GKE logging components to enable. This is the modern<br />replacement for LoggingService and takes precedence over it; setting both is rejected. |  | Optional: \{\} <br /> |
 | `description` _string_ | Description describe the cluster. |  | Optional: \{\} <br /> |
 | `controlPlaneVersion` _string_ | ControlPlaneVersion represents the control plane version of the GKE cluster.<br />If not specified, the default version currently supported by GKE will be<br />used.<br />Deprecated: This field will soon be removed and you are expected to use Version instead. |  | Optional: \{\} <br /> |
 | `version` _string_ | Version represents the control plane version of the GKE cluster.<br />If not specified, the default version currently supported by GKE will be<br />used. |  | Optional: \{\} <br /> |
@@ -1354,6 +1360,8 @@ _Appears in:_
 | `monitoringConfig` _[MonitoringConfig](#monitoringconfig)_ | MonitoringConfig represents configuration of the monitoring feature of the GKE cluster. |  | Optional: \{\} <br /> |
 | `secretManagerConfig` _[SecretManagerConfig](#secretmanagerconfig)_ | SecretManagerConfig configures the GKE Secret Manager add-on, which<br />lets workloads mount secrets from Google Secret Manager via a CSI<br />driver. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
 | `secretSyncConfig` _[SecretSyncConfig](#secretsyncconfig)_ | SecretSyncConfig configures the GKE Secret Manager sync feature, which<br />synchronizes secrets from Google Secret Manager into native<br />Kubernetes Secrets. This feature is left alone if this field is not set and disabled<br />only if `enabled: false` is set. |  | Optional: \{\} <br /> |
+| `shieldedNodes` _boolean_ | ShieldedNodes indicates whether Shielded GKE Nodes (secure boot, vTPM and integrity<br />monitoring) are enabled for all nodes in this cluster. Defaults to GKE's own default when unset.<br />Enabling this will cause nodes to be recreated so disruption should be expected. |  | Optional: \{\} <br /> |
+| `loggingConfig` _[LoggingConfig](#loggingconfig)_ | LoggingConfig lists the component-based GKE logging components to enable. This is the modern<br />replacement for LoggingService and takes precedence over it; setting both is rejected. |  | Optional: \{\} <br /> |
 
 
 #### GCPManagedControlPlaneTemplateSpec
@@ -1872,6 +1880,45 @@ _Appears in:_
 
 
 
+#### LoggingComponent
+
+_Underlying type:_ _string_
+
+LoggingComponent is a GKE logging component that can be enabled via LoggingConfig.
+
+_Validation:_
+- Enum: [SYSTEM_COMPONENTS WORKLOADS APISERVER SCHEDULER CONTROLLER_MANAGER]
+
+_Appears in:_
+- [LoggingConfig](#loggingconfig)
+
+| Field | Description |
+| --- | --- |
+| `SYSTEM_COMPONENTS` | LoggingComponentSystemComponents enables logging of GKE system components.<br /> |
+| `WORKLOADS` | LoggingComponentWorkloads enables logging of user workloads.<br /> |
+| `APISERVER` | LoggingComponentAPIServer enables logging of the Kubernetes API server.<br /> |
+| `SCHEDULER` | LoggingComponentScheduler enables logging of the Kubernetes scheduler.<br /> |
+| `CONTROLLER_MANAGER` | LoggingComponentControllerManager enables logging of the Kubernetes controller manager.<br /> |
+
+
+#### LoggingConfig
+
+
+
+LoggingConfig lists which GKE logging components are enabled for the cluster.
+
+
+
+_Appears in:_
+- [GCPManagedControlPlaneClassSpec](#gcpmanagedcontrolplaneclassspec)
+- [GCPManagedControlPlaneSpec](#gcpmanagedcontrolplanespec)
+- [GCPManagedControlPlaneTemplateResourceSpec](#gcpmanagedcontrolplanetemplateresourcespec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `enableComponents` _[LoggingComponent](#loggingcomponent) array_ | EnableComponents is the list of logging components to enable. An empty list disables all<br />component-based logging on a non-Autopilot cluster. If Autopilot is being used this list<br />must, at minimum, contain SYSTEM_COMPONENTS. |  | Enum: [SYSTEM_COMPONENTS WORKLOADS APISERVER SCHEDULER CONTROLLER_MANAGER] <br />Optional: \{\} <br /> |
+
+
 #### LoggingService
 
 _Underlying type:_ _string_
@@ -2251,6 +2298,7 @@ _Appears in:_
 | `enablePrivateEndpoint` _boolean_ | EnablePrivateEndpoint: Whether the master's internal IP<br />address is used as the cluster endpoint. |  | Optional: \{\} <br /> |
 | `enablePrivateNodes` _boolean_ | EnablePrivateNodes: Whether nodes have internal IP<br />addresses only. If enabled, all nodes are given only RFC<br />1918 private addresses and communicate with the master via<br />private networking. |  | Optional: \{\} <br /> |
 | `controlPlaneCidrBlock` _string_ | ControlPlaneCidrBlock is the IP range in CIDR notation to use for the hosted master network. This range must not<br />overlap with any other ranges in use within the cluster's network. Honored when enabled is true. |  | Optional: \{\} <br /> |
+| `privateEndpointSubnetwork` _string_ | PrivateEndpointSubnetwork is the subnet to provision the control plane's private endpoint into,<br />in projects/*/regions/*/subnetworks/* format. Honored when EnablePrivateEndpoint is true.<br />This setting is permanent. |  | Optional: \{\} <br /> |
 | `controlPlaneGlobalAccess` _boolean_ | ControlPlaneGlobalAccess is whenever master is accessible globally or not. Honored when enabled is true. |  | Optional: \{\} <br /> |
 | `disableDefaultSNAT` _boolean_ | DisableDefaultSNAT disables cluster default sNAT rules. Honored when enabled is true. |  | Optional: \{\} <br /> |
 
