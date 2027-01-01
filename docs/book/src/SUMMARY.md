@@ -31,6 +31,7 @@
     - [Gateway API](./topics/gateway-api.md)
     - [GPUs](./topics/gpus.md)
     - [Load Balancer Health Checks](./topics/load-balancer-health-checks.md)
+    - [Load Balancers](./topics/load-balancers.md)
     - [Machine Locations](./topics/machine-locations.md)
     - [Monitoring](./topics/monitoring.md)
     - [Preemptible VMs](./topics/preemptible-vms.md)
