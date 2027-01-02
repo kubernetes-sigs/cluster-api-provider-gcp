@@ -63,7 +63,7 @@ func Test_MachinePool_InfrastructureMachineKind(t *testing.T) {
 		g := NewWithT(t)
 		testManagedMachinePool := createTestManagedMachinePool()
 		testManagedMachinePool.Status = v1beta1.GCPManagedMachinePoolStatus{
-			InfrastructureMachineKind: "GCPManagedMachinePool",
+			InfrastructureMachineKind: "GCPManagedMachinePool", //nolint:staticcheck // SA1019: deprecated field set intentionally to test clearing
 		}
 		machinePoolScope := ManagedMachinePoolScope{
 			GCPManagedMachinePool: testManagedMachinePool,

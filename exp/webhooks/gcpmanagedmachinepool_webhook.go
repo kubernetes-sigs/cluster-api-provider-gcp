@@ -60,11 +60,11 @@ var _ admission.Validator[*expinfrav1.GCPManagedMachinePool] = &GCPManagedMachin
 
 func validateNodePoolName(name string, fldPath *field.Path) *field.Error {
 	if len(name) > maxNodePoolNameLength {
-		return (field.Invalid(
+		return field.Invalid(
 			fldPath,
 			name,
 			fmt.Sprintf("node pool name cannot have more than %d characters", maxNodePoolNameLength),
-		))
+		)
 	}
 
 	return nil
