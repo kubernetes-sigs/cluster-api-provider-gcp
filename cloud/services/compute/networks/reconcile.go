@@ -62,7 +62,7 @@ func (s *Service) Delete(ctx context.Context) error {
 	}
 	log.Info("Deleting network resources")
 	networkKey := meta.GlobalKey(s.scope.NetworkName())
-	log.V(2).Info("Looking for network before deleting", "name", networkKey)
+	log.V(2).Info("Looking for network before deleting", "name", networkKey.String())
 	network, err := s.networks.Get(ctx, networkKey)
 	if err != nil {
 		return gcperrors.IgnoreNotFound(err)
@@ -144,7 +144,7 @@ func (s *Service) createOrGetRouter(ctx context.Context, network *compute.Networ
 		}
 
 		if s.scope.IsSharedVpc() {
-			log.Error(err, "Shared VPC is enabled, but could not find existing router", "name", routerKey)
+			log.Error(err, "Shared VPC is enabled, but could not find existing router", "name", routerKey.String())
 			return nil, err
 		}
 

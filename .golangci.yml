@@ -117,6 +117,13 @@ linters:
     generated: lax
     rules:
       - linters:
+          - staticcheck
+        text: 'SA1019: .*(GetEventRecorderFor|EventBroadcaster|EnablePrivateNodes) is deprecated'
+      - linters:
+          - staticcheck
+        path: (cloud/scope/managedcontrolplane\.go|exp/webhooks/.*_test\.go|cloud/services/container/clusters/reconcile\.go)
+        text: 'SA1019: .*(ControlPlaneVersion|CurrentVersion|DiskSizeGB|MachineType) is deprecated'
+      - linters:
           - gosec
         text: 'G108: Profiling endpoint is automatically exposed on /debug/pprof'
       - linters:
