@@ -383,7 +383,7 @@ func (s *Service) createOrGetBackendService(ctx context.Context, lbname string, 
 		}
 
 		log.V(2).Info("Creating a backendservice", "name", backendsvcSpec.Name)
-		if err := s.backendservices.Insert(ctx, key, backendsvcSpec); err != nil {
+		if err := insertBackendService(ctx, s.backendservices, key, backendsvcSpec); err != nil {
 			log.Error(err, "Error creating a backendservice", "name", backendsvcSpec.Name)
 			return nil, err
 		}
@@ -439,7 +439,7 @@ func (s *Service) createOrGetRegionalBackendService(ctx context.Context, lbname 
 		}
 
 		log.V(2).Info("Creating a regional backendservice", "name", backendsvcSpec.Name)
-		if err := s.regionalbackendservices.Insert(ctx, key, backendsvcSpec); err != nil {
+		if err := insertBackendService(ctx, s.regionalbackendservices, key, backendsvcSpec); err != nil {
 			log.Error(err, "Error creating a regional backendservice", "name", backendsvcSpec.Name)
 			return nil, err
 		}
